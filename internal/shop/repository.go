@@ -1,0 +1,40 @@
+package shop
+
+import (
+	"context"
+	"time"
+
+	"github.com/hah-lovee/restapi/internal/product"
+	"github.com/hah-lovee/restapi/internal/shipment"
+	"github.com/hah-lovee/restapi/internal/user"
+)
+
+type Repository interface {
+	CreateShipment(ctx context.Context, s *shipment.Shipment) error
+	CreateProduct(ctx context.Context, p *product.Product) error
+	ListProducts(ctx context.Context, f ProductFilter, now time.Time) ([]ProductListItem, error)
+
+	GetProduct(ctx context.Context, id product.ProductID, now time.Time) (ProductListItem, error)
+	CreateBookingIfFree(ctx context.Context, b *product.Booking, now time.Time) error
+	UpdateBooking(ctx context.Context, id product.BookingID, fn func(*product.Booking) error) (*product.Booking, error)
+
+	AddFavorite(ctx context.Context, userID user.ID, productID product.ProductID) error
+	DeleteFavorite(ctx context.Context, userID user.ID, productID product.ProductID) error
+	ListFavorites(ctx context.Context, userID user.ID, now time.Time) ([]ProductListItem, error)
+
+	ListBookings(ctx context.Context, f BookingFilter, now time.Time) ([]*product.Booking, error)
+	SellWithBooking(ctx context.Context, productID product.ProductID, bookingID product.BookingID, now time.Time) error
+	SellWithoutBooking(ctx context.Context, productID product.ProductID, now time.Time) error
+
+	ExpireBookings(ctx context.Context, now time.Time) ([]*product.Booking, error)
+	UpdateProduct(ctx context.Context, id product.ProductID, fn func(*product.Product) error) (*product.Product, error)
+}
+
+type ProductFilter struct{}
+
+type BookingFilter struct{}
+
+type ProductListItem struct {
+	Product          *product.Product
+	HasActiveBooking bool
+}
