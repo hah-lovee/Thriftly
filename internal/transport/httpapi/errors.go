@@ -1,0 +1,59 @@
+package httpapi
+
+import (
+	"errors"
+	"log"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/hah-lovee/Thriftly/internal/product"
+)
+
+var (
+	ErrNotAdmin       = errors.New("admin required")
+	ErrUnauthorized   = errors.New("unauthorized")
+	ErrInvalidRequest = errors.New("invalid request")
+)
+
+func writeError(c *gin.Context, err error) {
+	status, code, msg := http.StatusInternalServerError, "internal", "Внутренняя ошибка"
+	switch {
+	// product errors
+	case errors.Is(err, product.ErrProductNotFound):
+		status, code, msg = http.StatusNotFound, "product_not_found", "Товар найден"
+	case errors.Is(err, product.ErrProductAlreadySold):
+		status, code, msg = http.StatusConflict, "product_already_sold", "Товар уже выкуплен"
+	case errors.Is(err, product.ErrProductAlreadyBooked):
+		status, code, msg = http.StatusConflict, "product_already_booked", "Товар уже забронирован"
+	case errors.Is(err, product.ErrProductInvalidStatusTransition):
+		status, code, msg = http.StatusConflict, "product_invalid_status_transition", "Невыполнимая операция над товаром"
+	case errors.Is(err, product.ErrProductNotSold):
+		status, code, msg = http.StatusConflict, "product_not_sold", "Товар не продан"
+	case errors.Is(err, product.ErrProductInvalid):
+		status, code, msg = http.StatusBadRequest, "product_data_invalid", "Неправильные данные товара"
+
+	// booking errors
+	case errors.Is(err, product.ErrBookingInvalidStatusTransition):
+		status, code, msg = http.StatusConflict, "booking_invalid_status_transition", "Невыполнимая операция над бронью"
+	case errors.Is(err, product.ErrBookingNotExpired):
+		status, code, msg = http.StatusConflict, "booking_not_expired", "Срок действия брони не истек"
+	case errors.Is(err, product.ErrBookingDeadlinePassed):
+		status, code, msg = http.StatusConflict, "booking_deadline_passed", "Срок действия брони истек"
+	case errors.Is(err, product.ErrBookingInvalid):
+		status, code, msg = http.StatusBadRequest, "booking_data_invalid", "Неправильные данные брони"
+	case errors.Is(err, product.ErrBookingNotFound):
+		status, code, msg = http.StatusNotFound, "booking_not_found", "Бронь найдена"
+
+	// httpapi
+	case errors.Is(err, ErrNotAdmin):
+		status, code, msg = http.StatusForbidden, "forbidden", "Недостаточно прав"
+	case errors.Is(err, ErrUnauthorized):
+		status, code, msg = http.StatusUnauthorized, "unauthorized", "Неавторизованный запрос"
+	case errors.Is(err, ErrInvalidRequest):
+		status, code, msg = http.StatusBadRequest, "invalid_request", "Некорректный запрос"
+
+	default:
+		log.Printf("unexpected error: %v", err) // настоящую причину пишем в лог
+	}
+	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": msg}})
+}
