@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hah-lovee/restapi/internal/shipment"
+	"github.com/hah-lovee/Thriftly/internal/shipment"
 )
 
 // Status: итоговый статус для ответа клиенту.

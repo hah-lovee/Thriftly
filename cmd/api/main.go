@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -10,7 +11,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gin-gonic/gin"
+	"github.com/hah-lovee/Thriftly/internal/transport/httpapi"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/joho/godotenv"
 )
 
 func main() {
@@ -24,18 +27,13 @@ func main() {
 
 func run(logger *slog.Logger) error {
 
+	_ = godotenv.Load()
 	addr := getenv("HTTP_ADDR", ":9091")
 
-	router := gin.Default()
-	router.GET("/health", func(c *gin.Context) {
-		c.JSON(200, gin.H{
-			"status": "ok",
-		})
-	})
-
+	fmt.Println(addr)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           router,
+		Handler:           httpapi.NewRouter(),
 		ReadHeaderTimeout: 5 * time.Second,  // время на получение заголовков
 		ReadTimeout:       10 * time.Second, // время на чтение всего запроса
 		WriteTimeout:      10 * time.Second, // время на запись ответа
@@ -46,8 +44,21 @@ func run(logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	pool, err := pgxpool.New(ctx, getenv("DATABASE_URL", ""))
+	if err != nil {
+		return fmt.Errorf("create pool: %w", err)
+	}
+	defer pool.Close()
+
+	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := pool.Ping(pingCtx); err != nil {
+		return fmt.Errorf("Ping database: %w", err)
+	}
+
 	// чтобы не было утечки горутины
 	errCh := make(chan error, 1)
+	// starting server
 	go func() {
 		logger.Info("starting server", "addr", addr)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

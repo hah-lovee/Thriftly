@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hah-lovee/restapi/internal/shipment"
+	"github.com/hah-lovee/Thriftly/internal/shipment"
 )
 
 type ProductID string

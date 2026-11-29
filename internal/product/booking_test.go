@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hah-lovee/restapi/internal/user"
+	"github.com/hah-lovee/Thriftly/internal/user"
 )
 
 // moments — три момента времени относительно testDeadline

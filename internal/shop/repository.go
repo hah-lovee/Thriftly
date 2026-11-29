@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/hah-lovee/restapi/internal/product"
-	"github.com/hah-lovee/restapi/internal/shipment"
-	"github.com/hah-lovee/restapi/internal/user"
+	"github.com/hah-lovee/Thriftly/internal/product"
+	"github.com/hah-lovee/Thriftly/internal/shipment"
+	"github.com/hah-lovee/Thriftly/internal/user"
 )
 
 type Repository interface {
