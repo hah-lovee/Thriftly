@@ -11,7 +11,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/hah-lovee/Thriftly/internal/postgres"
 	"github.com/hah-lovee/Thriftly/internal/transport/httpapi"
+	"github.com/hah-lovee/Thriftly/internal/user"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 )
@@ -30,16 +32,6 @@ func run(logger *slog.Logger) error {
 	_ = godotenv.Load()
 	addr := getenv("HTTP_ADDR", ":9091")
 
-	fmt.Println(addr)
-	srv := &http.Server{
-		Addr:              addr,
-		Handler:           httpapi.NewRouter(),
-		ReadHeaderTimeout: 5 * time.Second,  // время на получение заголовков
-		ReadTimeout:       10 * time.Second, // время на чтение всего запроса
-		WriteTimeout:      10 * time.Second, // время на запись ответа
-		IdleTimeout:       60 * time.Second, // время на поддержание соединения
-	}
-
 	// ctx отменится при ctrl+c или SIGTERM
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -54,6 +46,24 @@ func run(logger *slog.Logger) error {
 	defer cancel()
 	if err := pool.Ping(pingCtx); err != nil {
 		return fmt.Errorf("Ping database: %w", err)
+	}
+
+	auth_mode := getenv("AUTH_MODE", "dev")
+	var authenticator httpapi.Authenticator
+	if auth_mode == "dev" {
+		authenticator = httpapi.DevAuthenticator{}
+	} else {
+		// прод будет позже
+		return fmt.Errorf("authenticator not exist")
+	}
+
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           httpapi.NewRouter(authenticator, postgres.NewUsersPool(pool), user.GenUUID),
+		ReadHeaderTimeout: 5 * time.Second,  // время на получение заголовков
+		ReadTimeout:       10 * time.Second, // время на чтение всего запроса
+		WriteTimeout:      10 * time.Second, // время на запись ответа
+		IdleTimeout:       60 * time.Second, // время на поддержание соединения
 	}
 
 	// чтобы не было утечки горутины

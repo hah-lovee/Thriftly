@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/hah-lovee/Thriftly/internal/postgres"
 	"github.com/hah-lovee/Thriftly/internal/product"
 )
 
@@ -51,6 +52,8 @@ func writeError(c *gin.Context, err error) {
 		status, code, msg = http.StatusUnauthorized, "unauthorized", "Неавторизованный запрос"
 	case errors.Is(err, ErrInvalidRequest):
 		status, code, msg = http.StatusBadRequest, "invalid_request", "Некорректный запрос"
+	case errors.Is(err, postgres.ErrUserNotFound):
+		status, code, msg = http.StatusNotFound, "user_not_found", "Пользователь не найден"
 
 	default:
 		log.Printf("unexpected error: %v", err) // настоящую причину пишем в лог
