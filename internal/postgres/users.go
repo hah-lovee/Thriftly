@@ -12,7 +12,7 @@ type Users struct {
 	pg *pgxpool.Pool
 }
 
-func NewUsersPool(pg *pgxpool.Pool) *Users {
+func NewUsers(pg *pgxpool.Pool) *Users {
 	return &Users{pg: pg}
 }
 

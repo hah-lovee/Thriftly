@@ -21,7 +21,7 @@ func writeError(c *gin.Context, err error) {
 	switch {
 	// product errors
 	case errors.Is(err, product.ErrProductNotFound):
-		status, code, msg = http.StatusNotFound, "product_not_found", "Товар найден"
+		status, code, msg = http.StatusNotFound, "product_not_found", "Това не найден"
 	case errors.Is(err, product.ErrProductAlreadySold):
 		status, code, msg = http.StatusConflict, "product_already_sold", "Товар уже выкуплен"
 	case errors.Is(err, product.ErrProductAlreadyBooked):
@@ -43,7 +43,7 @@ func writeError(c *gin.Context, err error) {
 	case errors.Is(err, product.ErrBookingInvalid):
 		status, code, msg = http.StatusBadRequest, "booking_data_invalid", "Неправильные данные брони"
 	case errors.Is(err, product.ErrBookingNotFound):
-		status, code, msg = http.StatusNotFound, "booking_not_found", "Бронь найдена"
+		status, code, msg = http.StatusNotFound, "booking_not_found", "Бронь не найдена"
 
 	// httpapi
 	case errors.Is(err, ErrNotAdmin):

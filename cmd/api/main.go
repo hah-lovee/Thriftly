@@ -59,7 +59,7 @@ func run(logger *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           httpapi.NewRouter(authenticator, postgres.NewUsersPool(pool), user.GenUUID),
+		Handler:           httpapi.NewRouter(authenticator, postgres.NewUsers(pool), user.GenUUID),
 		ReadHeaderTimeout: 5 * time.Second,  // время на получение заголовков
 		ReadTimeout:       10 * time.Second, // время на чтение всего запроса
 		WriteTimeout:      10 * time.Second, // время на запись ответа

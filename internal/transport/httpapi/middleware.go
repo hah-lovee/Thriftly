@@ -16,7 +16,7 @@ func Authorization(auth Authenticator, users UserStore, genID func() user.ID) gi
 			c.Abort()
 			return
 		}
-		u, err := users.GetOrCreateByTelegramID(c, identity.TelegramID, genID())
+		u, err := users.GetOrCreateByTelegramID(c.Request.Context(), identity.TelegramID, genID())
 		if err != nil {
 			writeError(c, err)
 			c.Abort()
@@ -41,12 +41,12 @@ func RequireAdmin() gin.HandlerFunc {
 	return func(ctx *gin.Context) {
 		p, ok := principalFrom(ctx)
 		if !ok {
-			writeError(ctx, ErrNotAdmin)
+			writeError(ctx, ErrUnauthorized)
 			ctx.Abort()
 			return
 		}
 		if !p.isAdmin {
-			writeError(ctx, ErrUnauthorized)
+			writeError(ctx, ErrNotAdmin)
 			ctx.Abort()
 			return
 		}

@@ -2,6 +2,7 @@ package product
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/hah-lovee/Thriftly/internal/shipment"
@@ -25,6 +26,7 @@ type Product struct {
 	description  string
 	isSold       bool
 	shipmentID   shipment.ID
+	photos       []string
 }
 
 func New(id ProductID,
@@ -53,12 +55,17 @@ func New(id ProductID,
 		description:  description,
 		isSold:       false,
 		shipmentID:   shipmentID,
+		photos:       []string{},
 	}, nil
 }
 
 func RestoreProduct(id ProductID, name string,
 	price int64, production string,
-	description string, isSold bool, shipmentID shipment.ID) *Product {
+	description string, isSold bool, shipmentID shipment.ID, photos []string) *Product {
+	copyPhotos := slices.Clone(photos)
+	if copyPhotos == nil {
+		copyPhotos = []string{}
+	}
 	return &Product{
 		id:           id,
 		name:         name,
@@ -67,6 +74,7 @@ func RestoreProduct(id ProductID, name string,
 		description:  description,
 		isSold:       isSold,
 		shipmentID:   shipmentID,
+		photos:       copyPhotos,
 	}
 }
 
@@ -95,6 +103,14 @@ func (p *Product) IsSold() bool {
 }
 func (p *Product) ShipmentID() shipment.ID {
 	return p.shipmentID
+}
+
+func (p *Product) Photos() []string {
+	copyPhotos := slices.Clone(p.photos)
+	if copyPhotos == nil {
+		copyPhotos = []string{}
+	}
+	return copyPhotos
 }
 
 func (p *Product) Sell() error {

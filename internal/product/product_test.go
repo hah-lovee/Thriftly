@@ -170,3 +170,53 @@ func TestProduct_New(t *testing.T) {
 		})
 	}
 }
+
+// Restore не проверяет и не меняет данные: геттеры возвращают ровно то,
+// что положили. Главное здесь isSold: именно его терял бы Restore,
+// если бы флаг не передавался параметром.
+func TestRestoreProduct(t *testing.T) {
+	tests := []struct {
+		name   string
+		isSold bool
+	}{
+		{"not sold", false},
+		{"sold", true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := RestoreProduct("p1", "Boris", 12300, "Zara", "blue dress", tt.isSold, "s1", []string{})
+
+			if p.ID() != "p1" {
+				t.Errorf("ID() = %q, want %q", p.ID(), "p1")
+			}
+			if p.Name() != "Boris" {
+				t.Errorf("Name() = %q, want %q", p.Name(), "Boris")
+			}
+			if p.PriceKopecks() != 12300 {
+				t.Errorf("PriceKopecks() = %d, want %d", p.PriceKopecks(), 12300)
+			}
+			if p.Production() != "Zara" {
+				t.Errorf("Production() = %q, want %q", p.Production(), "Zara")
+			}
+			if p.Description() != "blue dress" {
+				t.Errorf("Description() = %q, want %q", p.Description(), "blue dress")
+			}
+			if p.ShipmentID() != "s1" {
+				t.Errorf("ShipmentID() = %q, want %q", p.ShipmentID(), "s1")
+			}
+			if p.IsSold() != tt.isSold {
+				t.Errorf("IsSold() = %v, want %v", p.IsSold(), tt.isSold)
+			}
+		})
+	}
+}
+
+// В отличие от New, Restore доверяет данным и ничего не проверяет.
+func TestRestoreProduct_DoesNotValidate(t *testing.T) {
+	p := RestoreProduct("", "", 0, "", "", false, "", []string{})
+
+	if p == nil {
+		t.Fatal("RestoreProduct() returned nil")
+	}
+}
