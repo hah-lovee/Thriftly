@@ -12,7 +12,7 @@ import (
 type Repository interface {
 	CreateShipment(ctx context.Context, s *shipment.Shipment) error
 	CreateProduct(ctx context.Context, p *product.Product) error
-	ListProducts(ctx context.Context, f ProductFilter, now time.Time) ([]ProductListItem, error)
+	ListProducts(ctx context.Context, f ProductFilter, now time.Time) (ProductListResult, error)
 
 	GetProduct(ctx context.Context, id product.ProductID, now time.Time) (ProductListItem, error)
 	CreateBookingIfFree(ctx context.Context, b *product.Booking, now time.Time) error
@@ -30,11 +30,19 @@ type Repository interface {
 	UpdateProduct(ctx context.Context, id product.ProductID, fn func(*product.Product) error) (*product.Product, error)
 }
 
-type ProductFilter struct{}
+type ProductFilter struct {
+	Limit  int // сколько товаров хотим получить
+	Offset int // сколько товаров пропустить
+}
 
 type BookingFilter struct{}
 
 type ProductListItem struct {
 	Product          *product.Product
 	HasActiveBooking bool
+}
+
+type ProductListResult struct {
+	Items   []ProductListItem
+	HasMore bool
 }

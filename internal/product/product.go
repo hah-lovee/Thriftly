@@ -59,9 +59,14 @@ func New(id ProductID,
 	}, nil
 }
 
-func RestoreProduct(id ProductID, name string,
-	price int64, production string,
-	description string, isSold bool, shipmentID shipment.ID, photos []string) *Product {
+func RestoreProduct(id ProductID,
+	name string,
+	price int64,
+	production string,
+	description string,
+	isSold bool,
+	shipmentID shipment.ID,
+	photos []string) *Product {
 	copyPhotos := slices.Clone(photos)
 	if copyPhotos == nil {
 		copyPhotos = []string{}
