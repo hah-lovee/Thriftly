@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/hah-lovee/Thriftly/internal/postgres"
 	"github.com/hah-lovee/Thriftly/internal/product"
+	"github.com/hah-lovee/Thriftly/internal/shipment"
 )
 
 var (
@@ -44,6 +45,10 @@ func writeError(c *gin.Context, err error) {
 		status, code, msg = http.StatusBadRequest, "booking_data_invalid", "Неправильные данные брони"
 	case errors.Is(err, product.ErrBookingNotFound):
 		status, code, msg = http.StatusNotFound, "booking_not_found", "Бронь не найдена"
+
+	// shipment errors
+	case errors.Is(err, shipment.ErrShipmentNotFound):
+		status, code, msg = http.StatusNotFound, "shipment_not_found", "завоз не найдено"
 
 	// httpapi
 	case errors.Is(err, ErrNotAdmin):
