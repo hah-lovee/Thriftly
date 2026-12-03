@@ -3,6 +3,8 @@ package shipment
 import (
 	"fmt"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type ID string
@@ -37,4 +39,8 @@ func (s *Shipment) ID() ID {
 
 func (s *Shipment) Date() time.Time {
 	return s.date
+}
+
+func GenUUID() ID {
+	return ID(uuid.New().String())
 }
