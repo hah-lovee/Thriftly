@@ -18,3 +18,8 @@ func NewShop(pg *pgxpool.Pool) *Shop {
 }
 
 // var _ shop.Repository = (*Shop)(nil)
+
+// resetDatabaseState is used only in tests.
+func (s *Shop) resetDatabaseState() {
+	// Stub implementation - do nothing in production
+}
