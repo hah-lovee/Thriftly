@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/hah-lovee/Thriftly/internal/shipment"
 )
 
@@ -152,4 +153,8 @@ func (p *Product) CanBeBooked(hasActiveBooking bool) error {
 		return ErrProductAlreadyBooked
 	}
 	return nil
+}
+
+func GenUUID() ProductID {
+	return ProductID(uuid.New().String())
 }
