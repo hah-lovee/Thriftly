@@ -6,7 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func me(c *gin.Context) {
+func (h *Handler) me(c *gin.Context) {
 	principal, ok := principalFrom(c)
 	if !ok {
 		writeError(c, ErrUnauthorized)

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/hah-lovee/Thriftly/internal/postgres"
+	"github.com/hah-lovee/Thriftly/internal/shop"
 	"github.com/hah-lovee/Thriftly/internal/transport/httpapi"
 	"github.com/hah-lovee/Thriftly/internal/user"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -28,71 +29,99 @@ func main() {
 }
 
 func run(logger *slog.Logger) error {
-
 	_ = godotenv.Load()
 	addr := getenv("HTTP_ADDR", ":9091")
 
-	// ctx отменится при ctrl+c или SIGTERM
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// Контекст отменится при Ctrl+C или SIGTERM.
+	ctx, stop := signal.NotifyContext(
+		context.Background(),
+		os.Interrupt,
+		syscall.SIGTERM,
+	)
 	defer stop()
 
+	// Создаём пул подключений к PostgreSQL.
 	pool, err := pgxpool.New(ctx, getenv("DATABASE_URL", ""))
 	if err != nil {
 		return fmt.Errorf("create pool: %w", err)
 	}
 	defer pool.Close()
 
+	// Проверяем, что база данных доступна.
 	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+
 	if err := pool.Ping(pingCtx); err != nil {
-		return fmt.Errorf("Ping database: %w", err)
+		return fmt.Errorf("ping database: %w", err)
 	}
 
-	auth_mode := getenv("AUTH_MODE", "dev")
+	// Выбираем способ авторизации.
+	authMode := getenv("AUTH_MODE", "dev")
 	var authenticator httpapi.Authenticator
-	if auth_mode == "dev" {
+
+	if authMode == "dev" {
 		authenticator = httpapi.DevAuthenticator{}
 	} else {
-		// прод будет позже
-		return fmt.Errorf("authenticator not exist")
+		// Продакшен-авторизация будет добавлена позже.
+		return fmt.Errorf("authenticator does not exist")
 	}
 
+	// 1. репозиторий для бизнес-логики магазина.
+	// реализует интерфейс shop.Repository.
+	shopRepo := postgres.NewShop(pool)
+
+	// 2. сервис, передаём ему репозиторий.
+	shopService := shop.NewService(shopRepo)
+
+	// 3. HTTP-хендлер и передаём ему сервис.
+	handler := httpapi.NewHandler(shopService)
+
+	// 4. Создаём HTTP-сервер.
 	srv := &http.Server{
-		Addr:              addr,
-		Handler:           httpapi.NewRouter(authenticator, postgres.NewUsers(pool), user.GenUUID),
-		ReadHeaderTimeout: 5 * time.Second,  // время на получение заголовков
-		ReadTimeout:       10 * time.Second, // время на чтение всего запроса
-		WriteTimeout:      10 * time.Second, // время на запись ответа
-		IdleTimeout:       60 * time.Second, // время на поддержание соединения
+		Addr: addr,
+		Handler: httpapi.NewRouter(
+			authenticator,
+			postgres.NewUsers(pool),
+			user.GenUUID,
+			handler, // добавим этот аргумент в NewRouter
+		),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
-	// чтобы не было утечки горутины
+	// Канал для получения ошибки запуска сервера.
 	errCh := make(chan error, 1)
-	// starting server
+
 	go func() {
 		logger.Info("starting server", "addr", addr)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+
+		if err := srv.ListenAndServe(); err != nil &&
+			!errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
 	}()
 
 	select {
-	// сервер не смог стартовать
 	case err := <-errCh:
 		return err
-	// прилетел сигнал на остановку
+
 	case <-ctx.Done():
 		logger.Info("shutting down server")
 	}
 
-	// создание контекста с таймаутом, чтобы завершить все активные соединения
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// Даём активным запросам до 10 секунд на завершение.
+	shutdownCtx, cancel := context.WithTimeout(
+		context.Background(),
+		10*time.Second,
+	)
 	defer cancel()
 
-	// пробуем выключиить сервер, если не получилось - возвращаем ошибку
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return err
 	}
+
 	logger.Info("server stopped gracefully")
 	return nil
 }
