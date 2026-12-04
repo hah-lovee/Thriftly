@@ -5,15 +5,20 @@ import (
 	"github.com/hah-lovee/Thriftly/internal/user"
 )
 
-func NewRouter(auth Authenticator, users UserStore, genID func() user.ID) *gin.Engine {
+func NewRouter(auth Authenticator, users UserStore, genID func() user.ID, handler *Handler) *gin.Engine {
 	r := gin.New()
 	r.Use(gin.Recovery()) //  превращает панику в хендлере в 500 вместо падения процесса
 
-	r.GET("/healthz", healthz)
+	r.GET("/healthz", handler.healthz)
 
 	api := r.Group("/api", Authorization(auth, users, genID))
-	api.GET("/me", me)
+	api.GET("/me", handler.me)
+	api.GET("/products", handler.listProducts)
+	api.GET("/products/:id", handler.getProduct)
+
 	admin := api.Group("", RequireAdmin())
-	_ = admin
+	admin.POST("/shipments/:id/products", handler.createProduct)
+	admin.POST("/shipments", handler.createShipment)
+
 	return r
 }

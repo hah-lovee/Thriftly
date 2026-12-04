@@ -10,10 +10,10 @@ import (
 )
 
 type CreateProductInput struct {
-	Name         string
-	PriceKopecks int64
-	Production   string
-	Description  string
+	Name         string `json:"name"`
+	PriceKopecks int64  `json:"priceKopecks"`
+	Production   string `json:"production"`
+	Description  string `json:"description"`
 }
 
 type Service struct {

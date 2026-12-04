@@ -12,9 +12,10 @@ import (
 )
 
 var (
-	ErrNotAdmin       = errors.New("admin required")
-	ErrUnauthorized   = errors.New("unauthorized")
-	ErrInvalidRequest = errors.New("invalid request")
+	ErrNotAdmin           = errors.New("admin required")
+	ErrUnauthorized       = errors.New("unauthorized")
+	ErrInvalidRequest     = errors.New("invalid request")
+	ErrInvalidQueryParams = errors.New("invalid query params")
 )
 
 func writeError(c *gin.Context, err error) {
