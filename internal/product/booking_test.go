@@ -385,3 +385,65 @@ func TestRestoreBooking_CanContinueLifecycle(t *testing.T) {
 		t.Errorf("Status() = %q, want %q", b.Status(), BookingFulfilled)
 	}
 }
+
+// NewBooking создаёт бронь в статусе pending и сохраняет переданные поля:
+// до дедлайна бронь активна.
+func TestNewBooking_InitialState(t *testing.T) {
+	id := BookingID("b1")
+	productID := ProductID("p1")
+	userID := user.ID("u1")
+	deadline := testDeadline
+	now := testDeadline.Add(-time.Hour)
+
+	b, err := NewBooking(id, productID, userID, deadline, now)
+	if err != nil {
+		t.Fatalf("NewBooking(): %v", err)
+	}
+
+	if b.ID() != id {
+		t.Errorf("ID() = %q, want %q", b.ID(), id)
+	}
+	if b.ProductID() != productID {
+		t.Errorf("ProductID() = %q, want %q", b.ProductID(), productID)
+	}
+	if b.UserID() != userID {
+		t.Errorf("UserID() = %q, want %q", b.UserID(), userID)
+	}
+	if !b.Deadline().Equal(deadline) {
+		t.Errorf("Deadline() = %v, want %v", b.Deadline(), deadline)
+	}
+	if b.Status() != BookingPending {
+		t.Errorf("Status() = %q, want %q", b.Status(), BookingPending)
+	}
+	if !b.IsActive(now) {
+		t.Error("IsActive() = false before deadline, want true")
+	}
+}
+
+// При ошибке валидации бронь не создаётся: возвращается nil, а не
+// частично заполненная бронь. В каждой строке нарушено ровно одно условие.
+func TestNewBooking_ReturnsNilOnError(t *testing.T) {
+	now := testDeadline.Add(-time.Hour)
+
+	tests := []struct {
+		name     string
+		id       BookingID
+		deadline time.Time
+	}{
+		{"empty id", "", testDeadline},
+		{"deadline at now", "b1", now},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b, err := NewBooking(tt.id, "p1", "u1", tt.deadline, now)
+
+			if err == nil {
+				t.Fatal("NewBooking(): err = nil, want error")
+			}
+			if b != nil {
+				t.Errorf("NewBooking() returned %+v together with an error, want nil", b)
+			}
+		})
+	}
+}
