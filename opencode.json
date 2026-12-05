@@ -1,0 +1,25 @@
+
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "dahl/glm-5-3-flash",
+  "default_agent": "thriftly-back",
+  "providers": {
+    "dahl": {
+      "name": "Dahl AI",
+      "env": [
+        "DAHL_API_KEY"
+      ],
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://inference.dahl.global/v1",
+        "apiKey": "{env:DAHL_API_KEY}"
+      },
+      "models": {
+        "glm-5-3-flash": {
+          "name": "GLM-5.3-Flash",
+          "modelID": "zai-org/GLM-5.3-Flash"
+        }
+      }
+    }
+  }
+}

@@ -2,6 +2,7 @@ package product
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/hah-lovee/Thriftly/internal/shipment"
@@ -218,5 +219,79 @@ func TestRestoreProduct_DoesNotValidate(t *testing.T) {
 
 	if p == nil {
 		t.Fatal("RestoreProduct() returned nil")
+	}
+}
+
+// Photos() возвращает копию: мутация возвращённого среза
+// не должна менять внутреннее состояние товара.
+func TestProduct_Photos_ReturnsCopy(t *testing.T) {
+	p := RestoreProduct("p1", "Boris", 12300, "Zara", "blue", false, "s1", []string{"a.jpg", "b.jpg"})
+
+	got := p.Photos()
+	got[0] = "hacked.jpg"
+
+	want := []string{"a.jpg", "b.jpg"}
+	if after := p.Photos(); !slices.Equal(after, want) {
+		t.Errorf("Photos() after mutation of returned slice = %v, want %v", after, want)
+	}
+}
+
+// RestoreProduct копирует входной срез: мутация исходника после вызова
+// не должна менять товар.
+func TestRestoreProduct_Photos_CopyOfInput(t *testing.T) {
+	src := []string{"a.jpg", "b.jpg"}
+	p := RestoreProduct("p1", "Boris", 12300, "Zara", "blue", false, "s1", src)
+
+	src[0] = "changed.jpg"
+
+	want := []string{"a.jpg", "b.jpg"}
+	if got := p.Photos(); !slices.Equal(got, want) {
+		t.Errorf("Photos() = %v, want %v", got, want)
+	}
+}
+
+// Список фотографий никогда не nil: пустой список — пустой срез.
+// Для JSON-ответов null в массивах запрещён контрактом.
+func TestProduct_Photos_NeverNil(t *testing.T) {
+	tests := []struct {
+		name   string
+		create func(t *testing.T) *Product
+	}{
+		{"New", func(t *testing.T) *Product {
+			p, err := New("p1", "Boris", 100, "Zara", "blue", "s1")
+			if err != nil {
+				t.Fatalf("New(): %v", err)
+			}
+			return p
+		}},
+		{"RestoreProduct with nil photos", func(t *testing.T) *Product {
+			return RestoreProduct("p1", "Boris", 100, "Zara", "blue", false, "s1", nil)
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := tt.create(t)
+
+			got := p.Photos()
+			if got == nil {
+				t.Error("Photos() = nil, want empty non-nil slice")
+			}
+			if len(got) != 0 {
+				t.Errorf("Photos() = %v, want empty", got)
+			}
+		})
+	}
+}
+
+func TestProduct_GenUUID(t *testing.T) {
+	a := GenUUID()
+	b := GenUUID()
+
+	if a == "" {
+		t.Error("GenUUID() returned empty id")
+	}
+	if a == b {
+		t.Errorf("GenUUID() returned the same id twice: %q", a)
 	}
 }

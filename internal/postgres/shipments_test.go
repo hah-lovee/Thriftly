@@ -2,22 +2,25 @@ package postgres
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
-	product "github.com/hah-lovee/Thriftly/internal/product"
 	shipment "github.com/hah-lovee/Thriftly/internal/shipment"
 	pgxpool "github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 )
 
-var (
-	testDatabaseURL = "postgres://hahlovee:1234@localhost:5433/thriftly_test?sslmode=disable"
-)
-
 // MustPgPool returns the test database pool.
+// URL берётся из переменной окружения TEST_DATABASE_URL (AGENTS.md, раздел 5).
+// Если переменная не задана или база недоступна — возвращает nil, тесты скипаются.
 func MustPgPool() *pgxpool.Pool {
 	ctx := context.Background()
+
+	testDatabaseURL := os.Getenv("TEST_DATABASE_URL")
+	if testDatabaseURL == "" {
+		return nil
+	}
 
 	pg, err := pgxpool.New(ctx, testDatabaseURL)
 	if err != nil {
@@ -71,88 +74,36 @@ func TestCreateShipment(t *testing.T) {
 	require.Equal(t, 1, exists)
 }
 
-func TestCreateShipmentWithDuplicateName(t *testing.T) {
+// Повторная вставка завоза с тем же id нарушает первичный ключ —
+// операция должна вернуть ошибку, а не перезаписать существующий завоз.
+func TestCreateShipment_DuplicateID(t *testing.T) {
 	ctx := context.Background()
-	s := &Shop{
-		pg: MustPgPool(),
-	}
+	s := &Shop{pg: MustPgPool()}
 
 	if s.pg == nil {
 		t.Skip("TEST_DATABASE_URL is not set")
 	}
+	defer s.pg.Close()
 
-	// Create first shipment
 	now := time.Date(2026, 11, 15, 10, 0, 0, 0, time.UTC)
-	sh1, _ := shipment.New("uuid-shipment-id-1", now)
-
-	err := s.CreateShipment(ctx, sh1)
+	sh, err := shipment.New(shipment.ID("550e8400-e29b-41d4-a716-446655440071"), now)
 	require.NoError(t, err)
 
-	// Try to create another shipment with same name
-	sh2, err := shipment.New("uuid-shipment-id-2", now)
-	require.NoError(t, err)
+	defer func() {
+		_, _ = s.pg.Exec(ctx, `DELETE FROM shipments WHERE id = $1`, sh.ID())
+	}()
 
-	// Update the first shipment to have the same name as the second
-	// This would normally be prevented by a unique constraint on (product_id, name) in production
-	createdShipmentID := "uuid-shipment-id-1"
-	s.pg.Exec(ctx, `
-		UPDATE shipments 
-		SET name = 'Duplicate Name' 
-		WHERE id = $1
-	`, createdShipmentID)
+	require.NoError(t, s.CreateShipment(ctx, sh))
 
-	// Create second shipment with same name - should fail due to constraint violation
-	err = s.CreateShipment(ctx, sh2)
-	require.Error(t, err)
-}
-
-func TestCreateShipmentWithExistingProductBinding(t *testing.T) {
-	ctx := context.Background()
-	s := &Shop{
-		pg: MustPgPool(),
-	}
-
-	if s.pg == nil {
-		t.Skip("TEST_DATABASE_URL is not set")
-	}
-
-	// Create a product already bound to a shipment
-	now := time.Date(2026, 11, 15, 10, 0, 0, 0, time.UTC)
-	productShipmentID := "uuid-product-bound-shipment-id"
-
-	// Create product with existing shipment binding
-	p, err := product.New("uuid-product-id", "Test Product", 1000, "production info", "description", shipment.ID(productShipmentID))
-	require.NoError(t, err)
-
-	s.pg.Exec(ctx, `
-		INSERT INTO products (id, name, price_kopecks, production, description, is_sold, shipment_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-	`, p.ID(), "Test Product", 1000, "production info", "description", false, productShipmentID)
-
-	// Try to create a new shipment - this should succeed (shipments are independent)
-	newShipment, err := shipment.New("uuid-new-shipment-id", now)
-	require.NoError(t, err)
-
-	err = s.CreateShipment(ctx, newShipment)
-	require.NoError(t, err)
-}
-
-func TestCreateShipmentWithNonExistentProduct(t *testing.T) {
-	ctx := context.Background()
-	s := &Shop{
-		pg: MustPgPool(),
-	}
-
-	if s.pg == nil {
-		t.Skip("TEST_DATABASE_URL is not set")
-	}
-
-	// Create a shipment pointing to a product that doesn't exist
-	now := time.Date(2026, 11, 15, 10, 0, 0, 0, time.UTC)
-	sh, err := shipment.New("uuid-shipment-nonexistent-product-id", now)
-	require.NoError(t, err)
-
+	// Дубликат PK (23505) должен превращаться в распознанную доменную ошибку,
+	// чтобы writeError мог отдать 409, а не 500.
 	err = s.CreateShipment(ctx, sh)
-	require.Error(t, err)
-	// The error should indicate product was not found
+	require.ErrorIs(t, err, ErrShipmentAlreadyExists)
 }
+
+// Примечание: прежние TestCreateShipmentWithDuplicateName,
+// TestCreateShipmentWithExistingProductBinding и
+// TestCreateShipmentWithNonExistentProduct удалены: в схеме нет колонки name
+// у shipments и нет FK «завоз → товар», поэтому они проверяли невозможное
+// и падали на свежей базе (не-UUID идентификаторы, require.Error на валидную
+// вставку). Реальные сценарии ограничений покрыты здесь и в products_test.go.

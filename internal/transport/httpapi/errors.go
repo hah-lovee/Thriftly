@@ -23,7 +23,7 @@ func writeError(c *gin.Context, err error) {
 	switch {
 	// product errors
 	case errors.Is(err, product.ErrProductNotFound):
-		status, code, msg = http.StatusNotFound, "product_not_found", "Това не найден"
+		status, code, msg = http.StatusNotFound, "product_not_found", "Товар не найден"
 	case errors.Is(err, product.ErrProductAlreadySold):
 		status, code, msg = http.StatusConflict, "product_already_sold", "Товар уже выкуплен"
 	case errors.Is(err, product.ErrProductAlreadyBooked):
@@ -49,7 +49,9 @@ func writeError(c *gin.Context, err error) {
 
 	// shipment errors
 	case errors.Is(err, shipment.ErrShipmentNotFound):
-		status, code, msg = http.StatusNotFound, "shipment_not_found", "завоз не найдено"
+		status, code, msg = http.StatusNotFound, "shipment_not_found", "Завоз не найден"
+	case errors.Is(err, postgres.ErrShipmentAlreadyExists):
+		status, code, msg = http.StatusConflict, "shipment_already_exists", "Завоз уже существует"
 
 	// httpapi
 	case errors.Is(err, ErrNotAdmin):
