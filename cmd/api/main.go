@@ -16,7 +16,6 @@ import (
 	"github.com/hah-lovee/Thriftly/internal/transport/httpapi"
 	"github.com/hah-lovee/Thriftly/internal/user"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/joho/godotenv"
 )
 
 func main() {
@@ -29,8 +28,10 @@ func main() {
 }
 
 func run(logger *slog.Logger) error {
-	_ = godotenv.Load()
-	addr := getenv("HTTP_ADDR", ":9091")
+	cfg, err := Load()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
 
 	// Контекст отменится при Ctrl+C или SIGTERM.
 	ctx, stop := signal.NotifyContext(
@@ -41,14 +42,14 @@ func run(logger *slog.Logger) error {
 	defer stop()
 
 	// Создаём пул подключений к PostgreSQL.
-	pool, err := pgxpool.New(ctx, getenv("DATABASE_URL", ""))
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("create pool: %w", err)
 	}
 	defer pool.Close()
 
 	// Проверяем, что база данных доступна.
-	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	pingCtx, cancel := context.WithTimeout(ctx, cfg.ShutdownTimeout)
 	defer cancel()
 
 	if err := pool.Ping(pingCtx); err != nil {
@@ -56,14 +57,16 @@ func run(logger *slog.Logger) error {
 	}
 
 	// Выбираем способ авторизации.
-	authMode := getenv("AUTH_MODE", "dev")
 	var authenticator httpapi.Authenticator
 
-	if authMode == "dev" {
+	switch cfg.AuthMode {
+	case AuthModeDev:
 		authenticator = httpapi.DevAuthenticator{}
-	} else {
+	case AuthModeProd:
 		// Продакшен-авторизация будет добавлена позже.
 		return fmt.Errorf("authenticator does not exist")
+	default:
+		return fmt.Errorf("invalid auth mode: %s", cfg.AuthMode)
 	}
 
 	// 1. репозиторий для бизнес-логики магазина.
@@ -78,24 +81,24 @@ func run(logger *slog.Logger) error {
 
 	// 4. Создаём HTTP-сервер.
 	srv := &http.Server{
-		Addr: addr,
+		Addr: cfg.HTTPAddr,
 		Handler: httpapi.NewRouter(
 			authenticator,
 			postgres.NewUsers(pool),
 			user.GenUUID,
 			handler, // добавим этот аргумент в NewRouter
 		),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      10 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		ReadHeaderTimeout: cfg.ReadHeaderTimeout,
+		ReadTimeout:       cfg.ReadTimeout,
+		WriteTimeout:      cfg.WriteTimeout,
+		IdleTimeout:       cfg.IdleTimeout,
 	}
 
 	// Канал для получения ошибки запуска сервера.
 	errCh := make(chan error, 1)
 
 	go func() {
-		logger.Info("starting server", "addr", addr)
+		logger.Info("starting server", "addr", cfg.HTTPAddr)
 
 		if err := srv.ListenAndServe(); err != nil &&
 			!errors.Is(err, http.ErrServerClosed) {
@@ -124,11 +127,4 @@ func run(logger *slog.Logger) error {
 
 	logger.Info("server stopped gracefully")
 	return nil
-}
-
-func getenv(key, fallback string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
-	}
-	return fallback
 }
