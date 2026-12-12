@@ -3,8 +3,13 @@ package shop
 import (
 	"context"
 	"fmt"
+	"mime/multipart"
+	"path/filepath"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/hah-lovee/Thriftly/internal/image"
 	"github.com/hah-lovee/Thriftly/internal/product"
 	"github.com/hah-lovee/Thriftly/internal/shipment"
 )
@@ -96,4 +101,18 @@ func (s *Service) ListProducts(ctx context.Context, filter ProductFilter) (Produ
 		return ProductListResult{}, fmt.Errorf("service: list products: %w", err)
 	}
 	return list, nil
+}
+
+func (s *Service) UploadImage(ctx context.Context, file multipart.File, header *multipart.FileHeader) error {
+	img := image.Image{
+		Name:        uuid.New().String() + filepath.Ext(header.Filename),
+		File:        file,
+		Size:        header.Size,
+		ContentType: header.Header.Get("Content-type"),
+	}
+	if err := s.repo.UploadImage(ctx, &img); err != nil {
+		return fmt.Errorf("service: upload image: %w", err)
+	}
+
+	return nil
 }

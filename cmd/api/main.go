@@ -11,12 +11,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/hah-lovee/Thriftly/internal/image"
 	"github.com/hah-lovee/Thriftly/internal/postgres"
 	"github.com/hah-lovee/Thriftly/internal/shop"
 	"github.com/hah-lovee/Thriftly/internal/transport/httpapi"
 	"github.com/hah-lovee/Thriftly/internal/user"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
+	"github.com/minio/minio-go/v7"
+	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
 func main() {
@@ -47,6 +50,18 @@ func run(logger *slog.Logger) error {
 	}
 	defer pool.Close()
 
+	// Создаём клиент к MinIO
+	client, err := minio.New(getenv("MINIO_URL", "minioURLmissing"), &minio.Options{
+		Creds: credentials.NewStaticV4(
+			getenv("ACCESSKEY_ID", ""),
+			getenv("SECRETKEY", ""),
+			""),
+		Secure: false,
+	})
+	if err != nil {
+		return fmt.Errorf("create minio client: %w", err)
+	}
+
 	// Проверяем, что база данных доступна.
 	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -66,9 +81,15 @@ func run(logger *slog.Logger) error {
 		return fmt.Errorf("authenticator does not exist")
 	}
 
+	// 0. хранилище картинок
+	imageStorage, err := image.NewImageStorage(client, getenv("BUCKET_NAME", "bucketNameMissing"))
+	if err != nil {
+		return fmt.Errorf("Image Storage: %w", err)
+	}
+
 	// 1. репозиторий для бизнес-логики магазина.
 	// реализует интерфейс shop.Repository.
-	shopRepo := postgres.NewShop(pool)
+	shopRepo := postgres.NewShop(pool, imageStorage)
 
 	// 2. сервис, передаём ему репозиторий.
 	shopService := shop.NewService(shopRepo)
