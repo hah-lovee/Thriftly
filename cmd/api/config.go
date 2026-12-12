@@ -1,0 +1,74 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/joho/godotenv"
+)
+
+type AuthMode string
+
+const (
+	AuthModeDev  AuthMode = "dev"
+	AuthModeProd AuthMode = "prod"
+)
+
+const (
+	defaultHTTPAddr          = ":8080"
+	defaultPingTimeout       = 5 * time.Second
+	defaultReadHeaderTimeout = 5 * time.Second
+	defaultReadTimeout       = 10 * time.Second
+	defaultWriteTimeout      = 10 * time.Second
+	defaultIdleTimeout       = 60 * time.Second
+	defaultShutdownTimeout   = 10 * time.Second
+)
+
+type Config struct {
+	HTTPAddr          string        `yaml:"http_addr"`
+	DatabaseURL       string        `yaml:"database_url"`
+	AuthMode          AuthMode      `yaml:"auth_mode"`
+	PingTimeout       time.Duration `yaml:"ping_timeout"`
+	ReadHeaderTimeout time.Duration `yaml:"read_header_timeout"`
+	ReadTimeout       time.Duration `yaml:"read_timeout"`
+	IdleTimeout       time.Duration `yaml:"idle_timeout"`
+	WriteTimeout      time.Duration `yaml:"write_timeout"`
+	ShutdownTimeout   time.Duration `yaml:"shutdown_timeout"`
+}
+
+func Load() (Config, error) {
+	_ = godotenv.Load()
+
+	return load(os.Getenv)
+}
+
+func load(getenv func(string) string) (Config, error) {
+	databaseURL := getenv("DATABASE_URL")
+	if databaseURL == "" {
+		return Config{}, fmt.Errorf("DATABASE_URL is not set")
+	}
+	authmode := getenv("AUTH_MODE")
+	if authmode != string(AuthModeDev) && authmode != string(AuthModeProd) {
+		return Config{}, fmt.Errorf("invalid AUTH_MODE: %s", authmode)
+	}
+
+	return Config{
+		HTTPAddr:          getEnvOrDefault(getenv, "HTTP_ADDR", defaultHTTPAddr),
+		DatabaseURL:       databaseURL,
+		AuthMode:          AuthMode(authmode),
+		PingTimeout:       defaultPingTimeout,
+		ReadHeaderTimeout: defaultReadHeaderTimeout,
+		ReadTimeout:       defaultReadTimeout,
+		IdleTimeout:       defaultIdleTimeout,
+		WriteTimeout:      defaultWriteTimeout,
+		ShutdownTimeout:   defaultShutdownTimeout,
+	}, nil
+}
+
+func getEnvOrDefault(getenv func(string) string, key, fallback string) string {
+	if value := getenv(key); value != "" {
+		return value
+	}
+	return fallback
+}
