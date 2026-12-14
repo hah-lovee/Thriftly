@@ -14,7 +14,7 @@ type Repository interface {
 	ListProducts(ctx context.Context, f ProductFilter, now time.Time) (ProductListResult, error)
 
 	GetProduct(ctx context.Context, id product.ProductID, now time.Time) (ProductListItem, error)
-	// CreateBookingIfFree(ctx context.Context, b *product.Booking, now time.Time) error
+	CreateBookingIfFree(ctx context.Context, b *product.Booking, now time.Time) error
 	// UpdateBooking(ctx context.Context, id product.BookingID, fn func(*product.Booking) error) (*product.Booking, error)
 
 	// AddFavorite(ctx context.Context, userID user.ID, productID product.ProductID) error
