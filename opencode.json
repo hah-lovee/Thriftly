@@ -18,6 +18,10 @@
         "glm-5-3-flash": {
           "name": "GLM-5.3-Flash",
           "modelID": "zai-org/GLM-5.3-Flash"
+        },
+        "minimax-m2-7": {
+          "name": "MiniMax M2.7",
+          "modelID": "MiniMaxAI/MiniMax-M2.7"
         }
       }
     }
