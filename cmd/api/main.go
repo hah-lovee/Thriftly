@@ -11,9 +11,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/hah-lovee/Thriftly/internal/image"
 	"github.com/hah-lovee/Thriftly/internal/postgres"
 	"github.com/hah-lovee/Thriftly/internal/shop"
+	"github.com/hah-lovee/Thriftly/internal/storage"
 	"github.com/hah-lovee/Thriftly/internal/transport/httpapi"
 	"github.com/hah-lovee/Thriftly/internal/user"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -82,17 +82,17 @@ func run(logger *slog.Logger) error {
 	}
 
 	// 0. хранилище картинок
-	imageStorage, err := image.NewImageStorage(client, getenv("BUCKET_NAME", "bucketNameMissing"))
+	imageStorage, err := storage.NewImageStorage(ctx, client, getenv("BUCKET_NAME", "bucketNameMissing"))
 	if err != nil {
 		return fmt.Errorf("Image Storage: %w", err)
 	}
 
 	// 1. репозиторий для бизнес-логики магазина.
 	// реализует интерфейс shop.Repository.
-	shopRepo := postgres.NewShop(pool, imageStorage)
+	shopRepo := postgres.NewShop(pool)
 
 	// 2. сервис, передаём ему репозиторий.
-	shopService := shop.NewService(shopRepo)
+	shopService := shop.NewService(shopRepo, imageStorage)
 
 	// 3. HTTP-хендлер и передаём ему сервис.
 	handler := httpapi.NewHandler(shopService)

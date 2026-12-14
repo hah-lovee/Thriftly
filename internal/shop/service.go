@@ -9,9 +9,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/hah-lovee/Thriftly/internal/image"
 	"github.com/hah-lovee/Thriftly/internal/product"
 	"github.com/hah-lovee/Thriftly/internal/shipment"
+	"github.com/hah-lovee/Thriftly/internal/storage"
 )
 
 type CreateProductInput struct {
@@ -22,10 +22,11 @@ type CreateProductInput struct {
 }
 
 type Service struct {
-	repo Repository
+	repo    Repository
+	storage Storage
 }
 
-func NewService(repo Repository) *Service {
+func NewService(repo Repository, storage Storage) *Service {
 	return &Service{repo: repo}
 }
 
@@ -104,13 +105,13 @@ func (s *Service) ListProducts(ctx context.Context, filter ProductFilter) (Produ
 }
 
 func (s *Service) UploadImage(ctx context.Context, file multipart.File, header *multipart.FileHeader) error {
-	img := image.Image{
+	img := storage.Image{
 		Name:        uuid.New().String() + filepath.Ext(header.Filename),
 		File:        file,
 		Size:        header.Size,
 		ContentType: header.Header.Get("Content-type"),
 	}
-	if err := s.repo.UploadImage(ctx, &img); err != nil {
+	if err := s.storage.UploadImage(ctx, &img); err != nil {
 		return fmt.Errorf("service: upload image: %w", err)
 	}
 
