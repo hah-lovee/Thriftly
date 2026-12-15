@@ -7,6 +7,7 @@ import (
 
 	"github.com/hah-lovee/Thriftly/internal/product"
 	"github.com/hah-lovee/Thriftly/internal/shipment"
+	"github.com/hah-lovee/Thriftly/internal/user"
 )
 
 type CreateProductInput struct {
@@ -17,11 +18,12 @@ type CreateProductInput struct {
 }
 
 type Service struct {
-	repo Repository
+	repo       Repository
+	bookingTTL time.Duration
 }
 
-func NewService(repo Repository) *Service {
-	return &Service{repo: repo}
+func NewService(repo Repository, bookingTTL time.Duration) *Service {
+	return &Service{repo: repo, bookingTTL: bookingTTL}
 }
 
 /*
@@ -96,4 +98,66 @@ func (s *Service) ListProducts(ctx context.Context, filter ProductFilter) (Produ
 		return ProductListResult{}, fmt.Errorf("service: list products: %w", err)
 	}
 	return list, nil
+}
+
+// Book — создаёт бронь. service сам генерирует UUID и deadline.
+// Вызывает repo.CreateBookingIfFree. Возвращает созданную бронь или ошибку.
+func (s *Service) Book(ctx context.Context, userID user.ID, productID product.ProductID) (*product.Booking, error) {
+	now := time.Now()
+	id := product.GenBookingID()
+	deadline := now.Add(s.bookingTTL)
+
+	b, err := product.NewBooking(id, productID, userID, deadline, now)
+	if err != nil {
+		return nil, fmt.Errorf("service: create booking: %w", err)
+	}
+
+	if err = s.repo.CreateBookingIfFree(ctx, b, now); err != nil {
+		return nil, fmt.Errorf("service: create booking: %w", err)
+	}
+	return b, nil
+}
+
+// Cancel — клиент отменяет свою бронь.
+// Проверка владельца — внутри fn, под блокировкой FOR UPDATE.
+func (s *Service) Cancel(ctx context.Context, userID user.ID, bookingID product.BookingID) (*product.Booking, error) {
+	return s.repo.UpdateBooking(ctx, bookingID, func(b *product.Booking) error {
+		if b.UserID() != userID {
+			return ErrBookingNotOwner
+		}
+		return b.Cancel()
+	})
+}
+
+// Confirm — админ подтверждает бронь.
+func (s *Service) Confirm(ctx context.Context, bookingID product.BookingID) (*product.Booking, error) {
+	now := time.Now()
+	return s.repo.UpdateBooking(ctx, bookingID, func(b *product.Booking) error {
+		return b.Confirm(now)
+	})
+}
+
+// Reject — админ отклоняет бронь.
+func (s *Service) Reject(ctx context.Context, bookingID product.BookingID) (*product.Booking, error) {
+	now := time.Now()
+	return s.repo.UpdateBooking(ctx, bookingID, func(b *product.Booking) error {
+		return b.Reject(now)
+	})
+}
+
+// ListMy — список своих броней. Параметры пагинации — через f.
+func (s *Service) ListMy(ctx context.Context, userID user.ID, filter BookingFilter) (BookingListResult, error) {
+	now := time.Now()
+	filter.UserID = &userID
+	filter.DeadlineDescending = true // новые первыми
+	return s.repo.ListBookings(ctx, filter, now)
+}
+
+// ListAll — админский список всех броней. Без фильтра по пользователю.
+// Фильтр статуса передаётся через filter.Status (опционально).
+func (s *Service) ListAll(ctx context.Context, filter BookingFilter) (BookingListResult, error) {
+	now := time.Now()
+	filter.UserID = nil               // без фильтра по пользователю
+	filter.DeadlineDescending = false // срочные первыми (asc deadline)
+	return s.repo.ListBookings(ctx, filter, now)
 }

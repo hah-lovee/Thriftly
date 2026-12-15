@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/hah-lovee/Thriftly/internal/user"
 )
 
@@ -145,4 +146,8 @@ func (b *Booking) IsActive(now time.Time) bool {
 
 func (b *Booking) deadlinePassed(now time.Time) bool {
 	return now.After(b.deadline)
+}
+
+func GenBookingID() BookingID {
+	return BookingID(uuid.New().String())
 }

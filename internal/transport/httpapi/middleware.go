@@ -16,7 +16,7 @@ func Authorization(auth Authenticator, users UserStore, genID func() user.ID) gi
 			c.Abort()
 			return
 		}
-		u, err := users.GetOrCreateByTelegramID(c.Request.Context(), identity.TelegramID, genID())
+		u, err := users.GetOrCreateByTelegramID(c.Request.Context(), identity.TelegramID, identity.Username, genID())
 		if err != nil {
 			writeError(c, err)
 			c.Abort()

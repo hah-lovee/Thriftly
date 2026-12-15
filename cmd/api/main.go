@@ -74,7 +74,7 @@ func run(logger *slog.Logger) error {
 	shopRepo := postgres.NewShop(pool)
 
 	// 2. сервис, передаём ему репозиторий.
-	shopService := shop.NewService(shopRepo)
+	shopService := shop.NewService(shopRepo, cfg.BookingTTL)
 
 	// 3. HTTP-хендлер и передаём ему сервис.
 	handler := httpapi.NewHandler(shopService)

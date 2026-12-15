@@ -41,6 +41,7 @@ func TestLoad_Valid(t *testing.T) {
 				IdleTimeout:       60 * time.Second,
 				WriteTimeout:      10 * time.Second,
 				ShutdownTimeout:   10 * time.Second,
+				BookingTTL:        24 * time.Hour,
 			},
 		},
 		{
@@ -60,6 +61,7 @@ func TestLoad_Valid(t *testing.T) {
 				IdleTimeout:       60 * time.Second,
 				WriteTimeout:      10 * time.Second,
 				ShutdownTimeout:   10 * time.Second,
+				BookingTTL:        24 * time.Hour,
 			},
 		},
 		{
@@ -81,6 +83,7 @@ func TestLoad_Valid(t *testing.T) {
 				IdleTimeout:       60 * time.Second,
 				WriteTimeout:      10 * time.Second,
 				ShutdownTimeout:   10 * time.Second,
+				BookingTTL:        24 * time.Hour,
 			},
 		},
 		{
@@ -101,6 +104,29 @@ func TestLoad_Valid(t *testing.T) {
 				IdleTimeout:       60 * time.Second,
 				WriteTimeout:      10 * time.Second,
 				ShutdownTimeout:   10 * time.Second,
+				BookingTTL:        24 * time.Hour,
+			},
+		},
+		{
+			// Явный BOOKING_TTL переопределяет дефолт: сервис получит
+			// именно его — deadline брони = now + BookingTTL.
+			name: "BOOKING_TTL=2h overrides default",
+			env: map[string]string{
+				"DATABASE_URL": testDatabaseURL,
+				"AUTH_MODE":    "dev",
+				"BOOKING_TTL":  "2h",
+			},
+			want: Config{
+				HTTPAddr:          ":8080",
+				DatabaseURL:       testDatabaseURL,
+				AuthMode:          AuthModeDev,
+				PingTimeout:       5 * time.Second,
+				ReadHeaderTimeout: 5 * time.Second,
+				ReadTimeout:       10 * time.Second,
+				IdleTimeout:       60 * time.Second,
+				WriteTimeout:      10 * time.Second,
+				ShutdownTimeout:   10 * time.Second,
+				BookingTTL:        2 * time.Hour,
 			},
 		},
 	}
@@ -161,6 +187,37 @@ func TestLoad_Errors(t *testing.T) {
 				"AUTH_MODE":    "DEV",
 			},
 			wantInErr: "AUTH_MODE",
+		},
+		{
+			// BOOKING_TTL, который не парсится как duration,
+			// должен называть переменную в тексте ошибки.
+			name: "invalid BOOKING_TTL",
+			env: map[string]string{
+				"DATABASE_URL": testDatabaseURL,
+				"AUTH_MODE":    "dev",
+				"BOOKING_TTL":  "soon",
+			},
+			wantInErr: "BOOKING_TTL",
+		},
+		{
+			// Ноль проходит ParseDuration, но отвергается проверкой
+			// позитивности: бронь с нулевым TTL истекла бы мгновенно.
+			name: "zero BOOKING_TTL",
+			env: map[string]string{
+				"DATABASE_URL": testDatabaseURL,
+				"AUTH_MODE":    "dev",
+				"BOOKING_TTL":  "0",
+			},
+			wantInErr: "BOOKING_TTL must be positive",
+		},
+		{
+			name: "negative BOOKING_TTL",
+			env: map[string]string{
+				"DATABASE_URL": testDatabaseURL,
+				"AUTH_MODE":    "dev",
+				"BOOKING_TTL":  "-1h",
+			},
+			wantInErr: "BOOKING_TTL must be positive",
 		},
 	}
 
