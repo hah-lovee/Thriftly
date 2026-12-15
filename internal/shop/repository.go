@@ -6,6 +6,7 @@ import (
 
 	"github.com/hah-lovee/Thriftly/internal/product"
 	"github.com/hah-lovee/Thriftly/internal/shipment"
+	"github.com/hah-lovee/Thriftly/internal/storage"
 )
 
 type Repository interface {
@@ -27,6 +28,7 @@ type Repository interface {
 
 	// ExpireBookings(ctx context.Context, now time.Time) ([]*product.Booking, error)
 	// UpdateProduct(ctx context.Context, id product.ProductID, fn func(*product.Product) error) (*product.Product, error)
+	AddImageToProduct(ctx context.Context, id product.ProductID, img *storage.Image) error
 }
 
 type ProductFilter struct {

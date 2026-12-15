@@ -11,8 +11,10 @@ require (
 	github.com/stretchr/testify v1.12.1
 )
 
+require github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
+
 require (
-	github.com/bytedance/gopkg v0.1.3 // indirectimage
+	github.com/bytedance/gopkg v0.1.3 // indirect; indirectimage
 	github.com/bytedance/sonic v1.15.0 // indirect
 	github.com/bytedance/sonic/loader v0.5.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect

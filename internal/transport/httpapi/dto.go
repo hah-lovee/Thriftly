@@ -5,6 +5,7 @@ import (
 
 	"github.com/hah-lovee/Thriftly/internal/shipment"
 	"github.com/hah-lovee/Thriftly/internal/shop"
+	"github.com/hah-lovee/Thriftly/internal/storage"
 )
 
 type ShipmentDTO struct {
@@ -57,4 +58,12 @@ func toProductListDTO(list shop.ProductListResult) ProductListDTO {
 		Items:   items,
 		HasMore: list.HasMore,
 	}
+}
+
+type ImageDTO struct {
+	Name string `json:"name"`
+}
+
+func toImageDTO(img *storage.Image) ImageDTO {
+	return ImageDTO{img.Name}
 }

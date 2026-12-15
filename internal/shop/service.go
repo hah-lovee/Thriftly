@@ -2,6 +2,7 @@ package shop
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"mime/multipart"
 	"path/filepath"
@@ -27,7 +28,7 @@ type Service struct {
 }
 
 func NewService(repo Repository, storage Storage) *Service {
-	return &Service{repo: repo}
+	return &Service{repo: repo, storage: storage}
 }
 
 /*
@@ -104,16 +105,29 @@ func (s *Service) ListProducts(ctx context.Context, filter ProductFilter) (Produ
 	return list, nil
 }
 
-func (s *Service) UploadImage(ctx context.Context, file multipart.File, header *multipart.FileHeader) error {
+func (s *Service) UploadImage(ctx context.Context, id product.ProductID, file multipart.File, header *multipart.FileHeader) (*storage.Image, error) {
 	img := storage.Image{
 		Name:        uuid.New().String() + filepath.Ext(header.Filename),
 		File:        file,
 		Size:        header.Size,
 		ContentType: header.Header.Get("Content-type"),
 	}
-	if err := s.storage.UploadImage(ctx, &img); err != nil {
-		return fmt.Errorf("service: upload image: %w", err)
+
+	p, err := s.GetProduct(ctx, id)
+	if len(p.Product.Photos()) >= 9 {
+		return nil, product.ErrTooMuchPhotos
 	}
 
-	return nil
+	if err = s.repo.AddImageToProduct(ctx, id, &img); err != nil {
+		if errors.Is(err, product.ErrProductNotFound) {
+			return nil, product.ErrProductNotFound
+		}
+		return nil, fmt.Errorf("service: add image to product: %w", err)
+	}
+
+	if err := s.storage.UploadImage(ctx, &img); err != nil {
+		return nil, fmt.Errorf("service: upload image: %w", err)
+	}
+
+	return &img, nil
 }

@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/hah-lovee/Thriftly/internal/postgres"
 	"github.com/hah-lovee/Thriftly/internal/product"
 	"github.com/hah-lovee/Thriftly/internal/shipment"
@@ -46,6 +47,8 @@ func writeError(c *gin.Context, err error) {
 		status, code, msg = http.StatusBadRequest, "booking_data_invalid", "Неправильные данные брони"
 	case errors.Is(err, product.ErrBookingNotFound):
 		status, code, msg = http.StatusNotFound, "booking_not_found", "Бронь не найдена"
+	case errors.Is(err, product.ErrTooMuchPhotos):
+		status, code, msg = http.StatusBadRequest, "too_much_photos", "Слишком много фотографий"
 
 	// shipment errors
 	case errors.Is(err, shipment.ErrShipmentNotFound):
@@ -62,7 +65,8 @@ func writeError(c *gin.Context, err error) {
 		status, code, msg = http.StatusBadRequest, "invalid_request", "Некорректный запрос"
 	case errors.Is(err, postgres.ErrUserNotFound):
 		status, code, msg = http.StatusNotFound, "user_not_found", "Пользователь не найден"
-
+	case uuid.IsInvalidLengthError(err):
+		status, code, msg = http.StatusNotFound, "invalid_uuid_length", "Потом напишешь по русски"
 	default:
 		log.Printf("unexpected error: %v", err) // настоящую причину пишем в лог
 	}
