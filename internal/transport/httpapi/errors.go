@@ -17,6 +17,7 @@ var (
 	ErrUnauthorized       = errors.New("unauthorized")
 	ErrInvalidRequest     = errors.New("invalid request")
 	ErrInvalidQueryParams = errors.New("invalid query params")
+	ErrFileSizeTooBig     = errors.New("file size too big")
 )
 
 func writeError(c *gin.Context, err error) {
@@ -67,6 +68,8 @@ func writeError(c *gin.Context, err error) {
 		status, code, msg = http.StatusNotFound, "user_not_found", "Пользователь не найден"
 	case uuid.IsInvalidLengthError(err):
 		status, code, msg = http.StatusNotFound, "invalid_uuid_length", "Потом напишешь по русски"
+	case errors.Is(err, ErrFileSizeTooBig):
+		status, code, msg = http.StatusRequestEntityTooLarge, "file_size_too_big", "слишком большой размер файла"
 	default:
 		log.Printf("unexpected error: %v", err) // настоящую причину пишем в лог
 	}

@@ -14,7 +14,7 @@ type Image struct {
 	ContentType string
 }
 
-var allowedMIMETypes = map[string]bool{
+var AllowedMIMETypes = map[string]bool{
 	"image/jpeg": true,
 	"image/png":  true,
 	"image/webp": true,
