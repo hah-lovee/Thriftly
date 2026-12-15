@@ -9,6 +9,7 @@ import (
 	"github.com/hah-lovee/Thriftly/internal/postgres"
 	"github.com/hah-lovee/Thriftly/internal/product"
 	"github.com/hah-lovee/Thriftly/internal/shipment"
+	"github.com/hah-lovee/Thriftly/internal/shop"
 )
 
 var (
@@ -62,6 +63,10 @@ func writeError(c *gin.Context, err error) {
 		status, code, msg = http.StatusBadRequest, "invalid_request", "Некорректный запрос"
 	case errors.Is(err, postgres.ErrUserNotFound):
 		status, code, msg = http.StatusNotFound, "user_not_found", "Пользователь не найден"
+
+	// shop
+	case errors.Is(err, shop.ErrBookingNotOwner):
+		status, code, msg = http.StatusForbidden, "forbidden", "Недостаточно прав"
 
 	default:
 		log.Printf("unexpected error: %v", err) // настоящую причину пишем в лог

@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hah-lovee/Thriftly/internal/product"
+	"github.com/hah-lovee/Thriftly/internal/shop"
 	"github.com/hah-lovee/Thriftly/internal/user"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
@@ -295,9 +296,20 @@ func TestCreateBookingIfFree_ExpiredBookingReleases(t *testing.T) {
 	// Старая строка не удаляется, а помечается expired — история сохраняется.
 	require.Equal(t, "expired", bookingStatus(t, ctx, s, expiredBookingID))
 
-	// Ровно одна активная бронь — новая.
-	require.Equal(t, 1, countBookings(t, ctx, s, productID))
+	// Строк всего две: старая (expired) и новая (pending).
+	require.Equal(t, 2, countBookings(t, ctx, s, productID),
+		"история сохраняется: просроченная бронь остаётся строкой в базе")
 	require.Equal(t, "pending", bookingStatus(t, ctx, s, string(b.ID())))
+
+	// Активная (pending/confirmed) — ровно одна: новая.
+	var active int
+	err = s.pg.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM bookings
+		WHERE product_id = $1 AND status IN ('pending', 'confirmed')
+	`, productID).Scan(&active)
+	require.NoError(t, err)
+	require.Equal(t, 1, active, "активная бронь на товар ровно одна")
 }
 
 // Граница дедлайна: бронь с deadline == now ещё активна
@@ -509,4 +521,277 @@ func TestCreateBookingIfFree_Race(t *testing.T) {
 
 	// В хранилище ровно одна бронь на товар.
 	require.Equal(t, 1, countBookings(t, ctx, s, productID))
+}
+
+// insertUserWithUsername вставляет пользователя с опциональным username:
+// пустая строка сохраняется как NULL (users.username nullable) —
+// контракт 3.3 допускает отсутствие имени, JOIN должен отдавать NULL.
+func insertUserWithUsername(t *testing.T, ctx context.Context, s *Shop, id string, telegramID int64, username string) {
+	t.Helper()
+
+	_, err := s.pg.Exec(ctx, `
+		INSERT INTO users (id, telegram_id, username)
+		VALUES ($1, $2, NULLIF($3, ''))
+	`, id, telegramID, username)
+	require.NoError(t, err)
+}
+
+// ListBookings: JOIN броней с пользователями и товарами, фильтры
+// по пользователю и статусу, сортировка по deadline, hasMore,
+// флаг has_active_booking и username = NULL.
+func TestListBookings(t *testing.T) {
+	ctx := context.Background()
+	pg := MustPgPool()
+
+	if pg == nil {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	defer pg.Close()
+
+	s := &Shop{pg: pg}
+
+	now := time.Now().UTC().Truncate(time.Second)
+
+	shipmentID := uuid.NewString()
+	p1ID, p2ID, p3ID := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	uaID, ubID := uuid.NewString(), uuid.NewString()
+
+	defer func() {
+		_, _ = pg.Exec(ctx, `DELETE FROM bookings WHERE product_id = ANY($1)`, []string{p1ID, p2ID, p3ID})
+		_, _ = pg.Exec(ctx, `DELETE FROM products WHERE id = ANY($1)`, []string{p1ID, p2ID, p3ID})
+		_, _ = pg.Exec(ctx, `DELETE FROM users WHERE id = ANY($1)`, []string{uaID, ubID})
+		_, _ = pg.Exec(ctx, `DELETE FROM shipments WHERE id = $1`, shipmentID)
+	}()
+
+	sh := createTestShipment(t, ctx, s, shipmentID)
+	createTestProduct(t, ctx, s, p1ID, sh.ID())
+	createTestProduct(t, ctx, s, p2ID, sh.ID())
+	createTestProduct(t, ctx, s, p3ID, sh.ID())
+
+	// UA с именем, UB без (username = NULL).
+	insertUserWithUsername(t, ctx, s, uaID, uniqueTelegramID(), "alice")
+	insertUserWithUsername(t, ctx, s, ubID, uniqueTelegramID(), "")
+
+	// B1: UA, P1, pending, далёкий дедлайн. B2: UA, P2, pending, близкий.
+	// B3: UB, P3, expired, в прошлом. Три разных товара: частичный
+	// уникальный индекс запрещает две активные брони на один товар.
+	b1ID := uuid.NewString()
+	insertBooking(t, ctx, s, b1ID, p1ID, uaID, "pending", now.Add(30*time.Hour))
+	b2ID := uuid.NewString()
+	insertBooking(t, ctx, s, b2ID, p2ID, uaID, "pending", now.Add(2*time.Hour))
+	b3ID := uuid.NewString()
+	insertBooking(t, ctx, s, b3ID, p3ID, ubID, "expired", now.Add(-time.Hour))
+
+	t.Run("empty result for user without bookings", func(t *testing.T) {
+		missing := user.ID(uuid.NewString())
+		got, err := s.ListBookings(ctx, shop.BookingFilter{
+			Limit:  10,
+			Offset: 0,
+			UserID: &missing,
+		}, now)
+
+		require.NoError(t, err, "пустой результат не должен быть ошибкой сканирования")
+		require.NotNil(t, got.Items, "массив не должен быть nil (контракт)")
+		require.Empty(t, got.Items)
+		require.False(t, got.HasMore)
+	})
+
+	t.Run("filter by UserID returns only that user's bookings", func(t *testing.T) {
+		uidA := user.ID(uaID)
+		got, err := s.ListBookings(ctx, shop.BookingFilter{
+			Limit:  10,
+			Offset: 0,
+			UserID: &uidA,
+		}, now)
+
+		require.NoError(t, err)
+		require.Len(t, got.Items, 2)
+		gotIDs := []product.BookingID{
+			got.Items[0].Booking.ID(),
+			got.Items[1].Booking.ID(),
+		}
+		require.Contains(t, gotIDs, product.BookingID(b1ID))
+		require.Contains(t, gotIDs, product.BookingID(b2ID))
+		require.NotContains(t, gotIDs, product.BookingID(b3ID), "чужая бронь не должна попасть в выборку")
+	})
+
+	t.Run("filter by status=pending excludes expired", func(t *testing.T) {
+		pending := product.BookingPending
+		got, err := s.ListBookings(ctx, shop.BookingFilter{
+			Limit:  10,
+			Offset: 0,
+			Status: &pending,
+		}, now)
+
+		require.NoError(t, err)
+		require.Len(t, got.Items, 2)
+		for _, item := range got.Items {
+			require.Equal(t, product.BookingPending, item.Booking.Status())
+		}
+	})
+
+	t.Run("DeadlineDescending puts larger deadline first", func(t *testing.T) {
+		got, err := s.ListBookings(ctx, shop.BookingFilter{
+			Limit:              10,
+			Offset:             0,
+			DeadlineDescending: true,
+		}, now)
+
+		require.NoError(t, err)
+		require.Len(t, got.Items, 3)
+		require.Equal(t, product.BookingID(b1ID), got.Items[0].Booking.ID(), "самый дальний deadline — первым")
+		require.Equal(t, product.BookingID(b2ID), got.Items[1].Booking.ID())
+		require.Equal(t, product.BookingID(b3ID), got.Items[2].Booking.ID())
+	})
+
+	t.Run("ascending order puts closest deadline first", func(t *testing.T) {
+		got, err := s.ListBookings(ctx, shop.BookingFilter{
+			Limit:  10,
+			Offset: 0,
+		}, now)
+
+		require.NoError(t, err)
+		require.Len(t, got.Items, 3)
+		require.Equal(t, product.BookingID(b3ID), got.Items[0].Booking.ID(), "срочные (админская лента) — первыми")
+	})
+
+	t.Run("HasMore with Limit=1 and two records", func(t *testing.T) {
+		uidA := user.ID(uaID)
+		got, err := s.ListBookings(ctx, shop.BookingFilter{
+			Limit:  1,
+			Offset: 0,
+			UserID: &uidA,
+		}, now)
+
+		require.NoError(t, err)
+		require.Len(t, got.Items, 1)
+		require.True(t, got.HasMore, "у UA две брони, limit=1 — должна быть следующая страница")
+	})
+
+	t.Run("has_active_booking reflects product state", func(t *testing.T) {
+		got, err := s.ListBookings(ctx, shop.BookingFilter{
+			Limit:  10,
+			Offset: 0,
+		}, now)
+
+		require.NoError(t, err)
+		byBookingID := make(map[product.BookingID]shop.BookingListItem, len(got.Items))
+		for _, item := range got.Items {
+			byBookingID[item.Booking.ID()] = item
+		}
+
+		// P1: активная pending-бронь B1 → флаг true.
+		require.True(t, byBookingID[product.BookingID(b1ID)].Product.HasActiveBooking)
+
+		// P3: только просроченная B3 → флаг false.
+		require.False(t, byBookingID[product.BookingID(b3ID)].Product.HasActiveBooking)
+	})
+
+	t.Run("username NULL scans as nil", func(t *testing.T) {
+		got, err := s.ListBookings(ctx, shop.BookingFilter{
+			Limit:  10,
+			Offset: 0,
+		}, now)
+
+		require.NoError(t, err)
+		byBookingID := make(map[product.BookingID]shop.BookingListItem, len(got.Items))
+		for _, item := range got.Items {
+			byBookingID[item.Booking.ID()] = item
+		}
+
+		// UB без username: *string = nil ↔ JSON null (контракт 3.3).
+		require.Nil(t, byBookingID[product.BookingID(b3ID)].User.Username)
+
+		// UA с именем: значение на месте.
+		require.NotNil(t, byBookingID[product.BookingID(b1ID)].User.Username)
+		require.Equal(t, "alice", *byBookingID[product.BookingID(b1ID)].User.Username)
+	})
+
+	t.Run("product fields come through the JOIN", func(t *testing.T) {
+		got, err := s.ListBookings(ctx, shop.BookingFilter{
+			Limit:  10,
+			Offset: 0,
+		}, now)
+
+		require.NoError(t, err)
+		byBookingID := make(map[product.BookingID]shop.BookingListItem, len(got.Items))
+		for _, item := range got.Items {
+			byBookingID[item.Booking.ID()] = item
+		}
+
+		b1 := byBookingID[product.BookingID(b1ID)]
+		require.Equal(t, "Test Product", b1.Product.Product.Name())
+		require.Equal(t, int64(1000), b1.Product.Product.PriceKopecks())
+		// Статус вычисляется, а не хранится: активная бронь → booked.
+		require.Equal(t, product.ProductBooked,
+			b1.Product.Product.Status(b1.Product.HasActiveBooking))
+
+		// Просроченный товар без активной брони — доступен.
+		b3 := byBookingID[product.BookingID(b3ID)]
+		require.Equal(t, product.ProductAvailable,
+			b3.Product.Product.Status(b3.Product.HasActiveBooking))
+	})
+}
+
+// UpdateBooking: ошибка изменяемой функции откатывает транзакцию;
+// несуществующий id даёт доменную ErrBookingNotFound (HTTP 404), а не панику.
+func TestUpdateBooking(t *testing.T) {
+	t.Run("fn error rolls back transaction", func(t *testing.T) {
+		ctx := context.Background()
+		pg := MustPgPool()
+
+		if pg == nil {
+			t.Skip("TEST_DATABASE_URL is not set")
+		}
+		defer pg.Close()
+
+		s := &Shop{pg: pg}
+
+		now := time.Now().UTC().Truncate(time.Second)
+
+		shipmentID := uuid.NewString()
+		productID := uuid.NewString()
+		userID := uuid.NewString()
+		defer cleanupBookingFixture(ctx, pg, shipmentID, productID, userID)
+
+		sh := createTestShipment(t, ctx, s, shipmentID)
+		createTestProduct(t, ctx, s, productID, sh.ID())
+		createTestUser(t, ctx, s, userID, uniqueTelegramID())
+
+		bookingID := uuid.NewString()
+		insertBooking(t, ctx, s, bookingID, productID, userID, "pending", now.Add(time.Hour))
+
+		_, err := s.UpdateBooking(ctx, product.BookingID(bookingID),
+			func(b *product.Booking) error {
+				return product.ErrBookingInvalidStatusTransition
+			})
+
+		// Ошибка fn должна вернуться наружу (HTTP 409 по контракту).
+		require.ErrorIs(t, err, product.ErrBookingInvalidStatusTransition)
+
+		// UPDATE под транзакцией откатился: статус не изменился.
+		require.Equal(t, "pending", bookingStatus(t, ctx, s, bookingID),
+			"ошибка fn должна откатывать изменение статуса")
+	})
+
+	t.Run("non-existent booking returns ErrBookingNotFound", func(t *testing.T) {
+		ctx := context.Background()
+		pg := MustPgPool()
+
+		if pg == nil {
+			t.Skip("TEST_DATABASE_URL is not set")
+		}
+		defer pg.Close()
+
+		s := &Shop{pg: pg}
+
+		require.NotPanics(t, func() {
+			_, err := s.UpdateBooking(ctx,
+				product.BookingID("00000000-0000-0000-0000-000000000000"),
+				func(b *product.Booking) error { return nil })
+
+			// Доменная ошибка → writeError отдаёт HTTP 404.
+			require.ErrorIs(t, err, product.ErrBookingNotFound)
+		})
+	})
 }

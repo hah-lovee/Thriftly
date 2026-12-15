@@ -23,6 +23,7 @@ const (
 	defaultWriteTimeout      = 10 * time.Second
 	defaultIdleTimeout       = 60 * time.Second
 	defaultShutdownTimeout   = 10 * time.Second
+	defaultBookingTTL        = 24 * time.Hour
 )
 
 type Config struct {
@@ -35,6 +36,7 @@ type Config struct {
 	IdleTimeout       time.Duration `yaml:"idle_timeout"`
 	WriteTimeout      time.Duration `yaml:"write_timeout"`
 	ShutdownTimeout   time.Duration `yaml:"shutdown_timeout"`
+	BookingTTL        time.Duration `yaml:"booking_ttl"`
 }
 
 func Load() (Config, error) {
@@ -52,6 +54,21 @@ func load(getenv func(string) string) (Config, error) {
 	if authmode != string(AuthModeDev) && authmode != string(AuthModeProd) {
 		return Config{}, fmt.Errorf("invalid AUTH_MODE: %s", authmode)
 	}
+	bookingTTLStr := getenv("BOOKING_TTL")
+	var bookingTTL time.Duration
+	if bookingTTLStr == "" {
+		bookingTTL = defaultBookingTTL
+	} else {
+		var err error
+		bookingTTL, err = time.ParseDuration(bookingTTLStr)
+		if err != nil {
+			return Config{}, fmt.Errorf("invalid BOOKING_TTL: %w", err)
+		}
+	}
+
+	if bookingTTL <= 0 {
+		return Config{}, fmt.Errorf("BOOKING_TTL must be positive")
+	}
 
 	return Config{
 		HTTPAddr:          getEnvOrDefault(getenv, "HTTP_ADDR", defaultHTTPAddr),
@@ -63,6 +80,7 @@ func load(getenv func(string) string) (Config, error) {
 		IdleTimeout:       defaultIdleTimeout,
 		WriteTimeout:      defaultWriteTimeout,
 		ShutdownTimeout:   defaultShutdownTimeout,
+		BookingTTL:        bookingTTL,
 	}, nil
 }
 
