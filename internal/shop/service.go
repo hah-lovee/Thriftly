@@ -118,7 +118,7 @@ func (s *Service) UploadImage(ctx context.Context, id product.ProductID, file mu
 		return nil, product.ErrTooMuchPhotos
 	}
 
-	if err = s.repo.AddImageToProduct(ctx, id, &img); err != nil {
+	if err = s.repo.AddImageToProduct(ctx, id, img.Name); err != nil {
 		if errors.Is(err, product.ErrProductNotFound) {
 			return nil, product.ErrProductNotFound
 		}
