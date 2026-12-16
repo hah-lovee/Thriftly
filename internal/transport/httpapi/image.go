@@ -1,26 +1,18 @@
 package httpapi
 
 import (
-	"io"
-	"mime/multipart"
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/hah-lovee/Thriftly/internal/product"
-	"github.com/hah-lovee/Thriftly/internal/storage"
 )
 
-func CheckMIMEType(file multipart.File) bool {
-	buffer := make([]byte, 512)
-	n, _ := file.Read(buffer)
-
-	mimeType := http.DetectContentType(buffer[:n])
-
-	file.Seek(0, io.SeekStart)
-
-	return storage.AllowedMIMETypes[mimeType]
-}
+const (
+	maxImageSize      int64 = 10 << 20
+	maxUploadBodySize int64 = maxImageSize + (1 << 20) // multipart overhead
+)
 
 func (h *Handler) UploadImage(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -28,33 +20,34 @@ func (h *Handler) UploadImage(c *gin.Context) {
 	idString := c.Param("id")
 	id, err := uuid.Parse(idString)
 	if err != nil {
-		writeError(c, err)
+		writeError(c, ErrInvalidRequest)
 		return
 	}
+
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxUploadBodySize)
 
 	fileHeader, err := c.FormFile("file")
 	if err != nil {
-		writeError(c, err)
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			writeError(c, ErrFileSizeTooBig)
+			return
+		}
+		writeError(c, ErrInvalidRequest)
 		return
 	}
 
-	// 10 << 20 => 10MB, max file size
-	if fileHeader.Size > (10 << 20) {
+	if fileHeader.Size > maxImageSize {
 		writeError(c, ErrFileSizeTooBig)
 		return
 	}
 
 	file, err := fileHeader.Open()
 	if err != nil {
-		writeError(c, err)
-		return
-	}
-	defer file.Close()
-
-	if !CheckMIMEType(file) {
 		writeError(c, ErrInvalidRequest)
 		return
 	}
+	defer file.Close()
 
 	img, err := h.service.UploadImage(ctx, product.ProductID(id.String()), file, fileHeader)
 	if err != nil {

@@ -6,10 +6,10 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/hah-lovee/Thriftly/internal/postgres"
 	"github.com/hah-lovee/Thriftly/internal/product"
 	"github.com/hah-lovee/Thriftly/internal/shipment"
+	"github.com/hah-lovee/Thriftly/internal/shop"
 )
 
 var (
@@ -62,14 +62,12 @@ func writeError(c *gin.Context, err error) {
 		status, code, msg = http.StatusForbidden, "forbidden", "Недостаточно прав"
 	case errors.Is(err, ErrUnauthorized):
 		status, code, msg = http.StatusUnauthorized, "unauthorized", "Неавторизованный запрос"
-	case errors.Is(err, ErrInvalidRequest):
+	case errors.Is(err, ErrInvalidRequest), errors.Is(err, shop.ErrInvalidImage):
 		status, code, msg = http.StatusBadRequest, "invalid_request", "Некорректный запрос"
 	case errors.Is(err, postgres.ErrUserNotFound):
 		status, code, msg = http.StatusNotFound, "user_not_found", "Пользователь не найден"
-	case uuid.IsInvalidLengthError(err):
-		status, code, msg = http.StatusNotFound, "invalid_uuid_length", "Потом напишешь по русски"
 	case errors.Is(err, ErrFileSizeTooBig):
-		status, code, msg = http.StatusRequestEntityTooLarge, "file_size_too_big", "слишком большой размер файла"
+		status, code, msg = http.StatusRequestEntityTooLarge, "file_size_too_big", "Слишком большой размер файла"
 	default:
 		log.Printf("unexpected error: %v", err) // настоящую причину пишем в лог
 	}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"mime/multipart"
-	"path/filepath"
 	"time"
 
 	"github.com/google/uuid"
@@ -106,16 +105,24 @@ func (s *Service) ListProducts(ctx context.Context, filter ProductFilter) (Produ
 }
 
 func (s *Service) UploadImage(ctx context.Context, id product.ProductID, file multipart.File, header *multipart.FileHeader) (*storage.Image, error) {
-	img := storage.Image{
-		Name:        uuid.New().String() + filepath.Ext(header.Filename),
-		File:        file,
-		Size:        header.Size,
-		ContentType: header.Header.Get("Content-type"),
+	p, err := s.GetProduct(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(p.Product.Photos()) >= maxProductPhotos {
+		return nil, product.ErrTooMuchPhotos
 	}
 
-	p, err := s.GetProduct(ctx, id)
-	if len(p.Product.Photos()) >= 9 {
-		return nil, product.ErrTooMuchPhotos
+	contentType, ext, err := detectImageType(file)
+	if err != nil {
+		return nil, fmt.Errorf("service: detect image type: %w", err)
+	}
+
+	img := storage.Image{
+		Name:        uuid.New().String() + ext,
+		File:        file,
+		Size:        header.Size,
+		ContentType: contentType,
 	}
 
 	if err = s.repo.AddImageToProduct(ctx, id, img.Name); err != nil {
