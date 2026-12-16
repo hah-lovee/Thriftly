@@ -21,6 +21,22 @@ const (
 
 )
 
+// IsValidBookingStatus сообщает, входит ли статус в множество допустимых
+// значений брони (контракт 3.2). Используется для проверки внешнего ввода.
+func IsValidBookingStatus(s BookingStatus) bool {
+	switch s {
+	case BookingPending,
+		BookingConfirmed,
+		BookingRejected,
+		BookingCancelled,
+		BookingExpired,
+		BookingFulfilled:
+		return true
+	default:
+		return false
+	}
+}
+
 type Booking struct {
 	id        BookingID
 	productID ProductID

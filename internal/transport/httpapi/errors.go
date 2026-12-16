@@ -61,6 +61,8 @@ func writeError(c *gin.Context, err error) {
 		status, code, msg = http.StatusUnauthorized, "unauthorized", "Неавторизованный запрос"
 	case errors.Is(err, ErrInvalidRequest):
 		status, code, msg = http.StatusBadRequest, "invalid_request", "Некорректный запрос"
+	case errors.Is(err, ErrInvalidQueryParams):
+		status, code, msg = http.StatusBadRequest, "invalid_request", "Некорректные параметры запроса"
 	case errors.Is(err, postgres.ErrUserNotFound):
 		status, code, msg = http.StatusNotFound, "user_not_found", "Пользователь не найден"
 
