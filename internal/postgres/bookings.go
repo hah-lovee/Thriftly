@@ -136,7 +136,10 @@ func (s *Shop) UpdateBooking(ctx context.Context, id product.BookingID, fn func(
 	from bookings where id = $1 for update`, id).Scan(&productID, &userID, &status, &deadline)
 
 	if err != nil {
-		return nil, fmt.Errorf("select booking: %w", product.ErrBookingNotFound)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("select booking: %w", product.ErrBookingNotFound)
+		}
+		return nil, fmt.Errorf("select booking: %w", err)
 	}
 
 	b := product.RestoreBooking(id, product.ProductID(productID), user.ID(userID), product.BookingStatus(status), deadline)

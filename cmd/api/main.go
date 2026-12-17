@@ -86,7 +86,8 @@ func run(logger *slog.Logger) error {
 			authenticator,
 			postgres.NewUsers(pool),
 			user.GenUUID,
-			handler, // добавим этот аргумент в NewRouter
+			handler,
+			cfg.CORSOrigin, // origin фронта для CORS; пусто — CORS выключен
 		),
 		ReadHeaderTimeout: cfg.ReadHeaderTimeout,
 		ReadTimeout:       cfg.ReadTimeout,

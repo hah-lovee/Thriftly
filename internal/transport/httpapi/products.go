@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -35,22 +34,12 @@ func (h *Handler) createProduct(c *gin.Context) {
 }
 
 func (h *Handler) listProducts(c *gin.Context) {
-	limit, err := strconv.Atoi(c.Query("limit"))
+	limit, offset, err := parsePagination(c)
 	if err != nil {
-		writeError(c, ErrInvalidQueryParams)
+		writeError(c, err)
 		return
 	}
 
-	offset, err := strconv.Atoi(c.Query("offset"))
-	if err != nil {
-		writeError(c, ErrInvalidQueryParams)
-		return
-	}
-
-	if limit <= 0 || offset < 0 {
-		writeError(c, ErrInvalidQueryParams)
-		return
-	}
 	filter := shop.ProductFilter{Limit: limit, Offset: offset}
 	items, err := h.service.ListProducts(c.Request.Context(), filter)
 	if err != nil {

@@ -15,7 +15,8 @@ const testTelegramID = int64(990000000001)
 // usernameOf читает username напрямую из БД. user.User username
 // не возвращает (нужен только админскому ListBookings через JOIN),
 // поэтому доменная сущность здесь проверить его не может.
-// COALESCE(NOT NULL): пустое имя и NULL для тестов эквивалентны.
+// COALESCE в запросе: NULL в БД → пустая строка в ответе.
+// Для проверки NULL-контракта используй usernameIsNull.
 func usernameOf(t *testing.T, ctx context.Context, pg *pgxpool.Pool, telegramID int64) string {
 	t.Helper()
 
@@ -27,6 +28,17 @@ func usernameOf(t *testing.T, ctx context.Context, pg *pgxpool.Pool, telegramID 
 	`, telegramID).Scan(&got)
 	require.NoError(t, err)
 	return got
+}
+
+// usernameIsNull возвращает true, если username в БД IS NULL.
+// Используется для проверки контракта: user.username = null ↔ NULL в базе.
+func usernameIsNull(t *testing.T, ctx context.Context, pg *pgxpool.Pool, telegramID int64) bool {
+	t.Helper()
+
+	var isNull bool
+	err := pg.QueryRow(ctx, `SELECT username IS NULL FROM users WHERE telegram_id = $1`, telegramID).Scan(&isNull)
+	require.NoError(t, err)
+	return isNull
 }
 
 // GetOrCreateByTelegramID создаёт пользователя при первом вызове
@@ -138,29 +150,84 @@ func TestGetOrCreateByTelegramID_Username(t *testing.T) {
 	require.Equal(t, newID, got.ID())
 }
 
-// Первое обращение без имени: username не обязан быть заполнен,
-// пользователь создаётся с пустым именем и не падает.
-func TestGetOrCreateByTelegramID_UsernameEmptyFirstCall(t *testing.T) {
+// Regression-тесты: username IS NULL в БД ↔ "null" в JSON
+// (контракт: user.username — единственное поле, где null допустим).
+//
+// Сценарий 1: пустая строка при первом обращении → username IS NULL.
+//
+// Это главный regression-тест для бага, который ломал
+// TestBooking_AdminList_UsernameNullable: БД сохраняла '' вместо NULL,
+// и админский список возвращал "" вместо null в JSON.
+func TestGetOrCreateByTelegramID_UsernameNullContract_EmptyStringFirst(t *testing.T) {
 	ctx := context.Background()
 	pg := MustPgPool()
-
 	if pg == nil {
 		t.Skip("TEST_DATABASE_URL is not set")
 	}
 	defer pg.Close()
 
 	u := NewUsers(pg)
-
 	telegramID := uniqueTelegramID()
+	defer func() { _, _ = pg.Exec(ctx, `DELETE FROM users WHERE telegram_id = $1`, telegramID) }()
 
-	defer func() {
-		_, _ = pg.Exec(ctx, `DELETE FROM users WHERE telegram_id = $1`, telegramID)
-	}()
-
-	got, err := u.GetOrCreateByTelegramID(ctx, telegramID, "", user.ID(uuid.NewString()))
+	// Первый вызов с пустой строкой (Telegram username не установлен).
+	_, err := u.GetOrCreateByTelegramID(ctx, telegramID, "", user.ID(uuid.NewString()))
 	require.NoError(t, err)
-	require.NotEmpty(t, got.ID())
-	require.Equal(t, "", usernameOf(t, ctx, pg, telegramID))
+
+	// В БД — NULL, не пустая строка.
+	require.True(t, usernameIsNull(t, ctx, pg, telegramID),
+		"первое обращение с пустым username: БД должна хранить NULL, а не ''")
+}
+
+// Сценарий 2: пустая строка при повторном входе → существующее имя не перезаписывается.
+// EXCLUDED.username = '' → NULLIF('', '') = NULL → COALESCE(NULL, users.username) = старая фамилия.
+func TestGetOrCreateByTelegramID_UsernameNullContract_EmptyStringRepeat(t *testing.T) {
+	ctx := context.Background()
+	pg := MustPgPool()
+	if pg == nil {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	defer pg.Close()
+
+	u := NewUsers(pg)
+	telegramID := uniqueTelegramID()
+	defer func() { _, _ = pg.Exec(ctx, `DELETE FROM users WHERE telegram_id = $1`, telegramID) }()
+
+	// Сначала — непустое имя.
+	_, err := u.GetOrCreateByTelegramID(ctx, telegramID, "pavel", user.ID(uuid.NewString()))
+	require.NoError(t, err)
+	require.False(t, usernameIsNull(t, ctx, pg, telegramID))
+
+	// Повторный вызов с пустым username — имя не должно измениться.
+	_, err = u.GetOrCreateByTelegramID(ctx, telegramID, "", user.ID(uuid.NewString()))
+	require.NoError(t, err)
+	require.Equal(t, "pavel", usernameOf(t, ctx, pg, telegramID),
+		"пустой username при повторном обращении не должен перезаписывать существующее имя")
+	require.False(t, usernameIsNull(t, ctx, pg, telegramID),
+		"после повторного вызова с '' username остаётся прежним (не NULL)")
+}
+
+// Сценарий 3: новый пользователь без X-Telegram-Username (вообще не передан)
+// → на уровне DevAuthenticator username = "" → $3 = "" → NULL в БД.
+// Поведение идентично сценарию 1, но через другой путь: заголовок отсутствует.
+func TestGetOrCreateByTelegramID_UsernameNullContract_NoHeader(t *testing.T) {
+	ctx := context.Background()
+	pg := MustPgPool()
+	if pg == nil {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	defer pg.Close()
+
+	u := NewUsers(pg)
+	telegramID := uniqueTelegramID()
+	defer func() { _, _ = pg.Exec(ctx, `DELETE FROM users WHERE telegram_id = $1`, telegramID) }()
+
+	// DevAuthenticator при отсутствии X-Telegram-Username отдаёт "": username = "".
+	_, err := u.GetOrCreateByTelegramID(ctx, telegramID, "", user.ID(uuid.NewString()))
+	require.NoError(t, err)
+
+	require.True(t, usernameIsNull(t, ctx, pg, telegramID),
+		"отсутствие заголовка → username = '' в сервисе → NULL в БД")
 }
 
 // Username с пробелами по краям обрезается в Authenticator;

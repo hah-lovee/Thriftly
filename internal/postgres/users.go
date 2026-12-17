@@ -21,7 +21,7 @@ func (u Users) GetOrCreateByTelegramID(ctx context.Context, telegramID int64, us
 	var admin bool
 	err := u.pg.QueryRow(ctx, `
 		INSERT INTO users (id, telegram_id, username)
-		VALUES ($1, $2, $3)
+		VALUES ($1, $2, NULLIF($3, ''))
 		ON CONFLICT (telegram_id) DO UPDATE
 			SET telegram_id = EXCLUDED.telegram_id,
 			username = COALESCE(NULLIF(EXCLUDED.username, ''), users.username)

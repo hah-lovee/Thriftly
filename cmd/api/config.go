@@ -37,6 +37,7 @@ type Config struct {
 	WriteTimeout      time.Duration `yaml:"write_timeout"`
 	ShutdownTimeout   time.Duration `yaml:"shutdown_timeout"`
 	BookingTTL        time.Duration `yaml:"booking_ttl"`
+	CORSOrigin        string        `yaml:"cors_origin"`
 }
 
 func Load() (Config, error) {
@@ -81,6 +82,7 @@ func load(getenv func(string) string) (Config, error) {
 		WriteTimeout:      defaultWriteTimeout,
 		ShutdownTimeout:   defaultShutdownTimeout,
 		BookingTTL:        bookingTTL,
+		CORSOrigin:        getenv("CORS_ORIGIN"), // пусто — CORS выключен (контракт, раздел 7)
 	}, nil
 }
 
