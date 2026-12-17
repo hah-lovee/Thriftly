@@ -1,0 +1,14 @@
+{$DOMAIN} {
+    handle_path /media/* {
+        @not_get not method GET HEAD
+        respond @not_get 405
+
+        rewrite * /images{uri}
+
+        reverse_proxy minio:9000 {
+            header_up Host minio:9000
+        }
+    }
+
+    reverse_proxy host.docker.internal:8080
+}

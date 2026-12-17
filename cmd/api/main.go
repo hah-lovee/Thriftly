@@ -53,8 +53,8 @@ func run(logger *slog.Logger) error {
 	// Создаём клиент к MinIO
 	client, err := minio.New(getenv("MINIO_URL", "minioURLmissing"), &minio.Options{
 		Creds: credentials.NewStaticV4(
-			getenv("ACCESSKEY_ID", ""),
-			getenv("SECRETKEY", ""),
+			getenv("MINIO_USER", ""),
+			getenv("MINIO_PASSWORD", ""),
 			""),
 		Secure: false,
 	})
