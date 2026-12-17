@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/hah-lovee/Thriftly/internal/user"
 )
 
@@ -19,6 +20,22 @@ const (
 	BookingFulfilled BookingStatus = "fulfilled" // выкуплена
 
 )
+
+// IsValidBookingStatus сообщает, входит ли статус в множество допустимых
+// значений брони (контракт 3.2). Используется для проверки внешнего ввода.
+func IsValidBookingStatus(s BookingStatus) bool {
+	switch s {
+	case BookingPending,
+		BookingConfirmed,
+		BookingRejected,
+		BookingCancelled,
+		BookingExpired,
+		BookingFulfilled:
+		return true
+	default:
+		return false
+	}
+}
 
 type Booking struct {
 	id        BookingID
@@ -145,4 +162,8 @@ func (b *Booking) IsActive(now time.Time) bool {
 
 func (b *Booking) deadlinePassed(now time.Time) bool {
 	return now.After(b.deadline)
+}
+
+func GenBookingID() BookingID {
+	return BookingID(uuid.New().String())
 }

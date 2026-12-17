@@ -51,6 +51,18 @@ func (f *fakeRepository) AddImageToProduct(_ context.Context, id product.Product
 	return f.addErr
 }
 
+func (f *fakeRepository) CreateBookingIfFree(context.Context, *product.Booking, time.Time) error {
+	return nil
+}
+
+func (f *fakeRepository) UpdateBooking(context.Context, product.BookingID, func(*product.Booking) error) (*product.Booking, error) {
+	return nil, nil
+}
+
+func (f *fakeRepository) ListBookings(context.Context, BookingFilter, time.Time) (BookingListResult, error) {
+	return BookingListResult{}, nil
+}
+
 type fakeStorage struct {
 	uploadErr error
 	calls     int
@@ -126,7 +138,7 @@ func uploadFile(
 func TestServiceUploadImage_ProductNotFound(t *testing.T) {
 	repo := &fakeRepository{getErr: product.ErrProductNotFound}
 	st := &fakeStorage{}
-	svc := NewService(repo, st)
+	svc := NewService(repo, st, time.Hour)
 
 	img, err := uploadFile(t, svc, newTestProduct(t, nil).ID(), jpegData, "photo.jpg", "image/jpeg")
 
@@ -140,7 +152,7 @@ func TestServiceUploadImage_GetProductError(t *testing.T) {
 	errDB := errors.New("database is down")
 	repo := &fakeRepository{getErr: errDB}
 	st := &fakeStorage{}
-	svc := NewService(repo, st)
+	svc := NewService(repo, st, time.Hour)
 
 	img, err := uploadFile(t, svc, newTestProduct(t, nil).ID(), jpegData, "photo.jpg", "image/jpeg")
 
@@ -153,7 +165,7 @@ func TestServiceUploadImage_GetProductError(t *testing.T) {
 func TestServiceUploadImage_InvalidImageType(t *testing.T) {
 	repo := &fakeRepository{product: ProductListItem{Product: newTestProduct(t, nil)}}
 	st := &fakeStorage{}
-	svc := NewService(repo, st)
+	svc := NewService(repo, st, time.Hour)
 
 	img, err := uploadFile(t, svc, repo.product.Product.ID(), []byte("not an image"), "photo.jpg", "image/jpeg")
 
@@ -211,7 +223,7 @@ func TestServiceUploadImage_UsesDetectedType(t *testing.T) {
 			p := newTestProduct(t, nil)
 			repo := &fakeRepository{product: ProductListItem{Product: p}}
 			st := &fakeStorage{}
-			svc := NewService(repo, st)
+			svc := NewService(repo, st, time.Hour)
 
 			img, err := uploadFile(t, svc, p.ID(), tt.content, tt.clientName, tt.clientType)
 
@@ -238,7 +250,7 @@ func TestServiceUploadImage_TooManyPhotos(t *testing.T) {
 	p := newTestProduct(t, photos)
 	repo := &fakeRepository{product: ProductListItem{Product: p}}
 	st := &fakeStorage{}
-	svc := NewService(repo, st)
+	svc := NewService(repo, st, time.Hour)
 
 	img, err := uploadFile(t, svc, p.ID(), jpegData, "photo.jpg", "image/jpeg")
 
@@ -256,7 +268,7 @@ func TestServiceUploadImage_AddImageError(t *testing.T) {
 		addErr:  errAdd,
 	}
 	st := &fakeStorage{}
-	svc := NewService(repo, st)
+	svc := NewService(repo, st, time.Hour)
 
 	img, err := uploadFile(t, svc, p.ID(), jpegData, "photo.jpg", "image/jpeg")
 
@@ -271,7 +283,7 @@ func TestServiceUploadImage_StorageError(t *testing.T) {
 	p := newTestProduct(t, nil)
 	repo := &fakeRepository{product: ProductListItem{Product: p}}
 	st := &fakeStorage{uploadErr: errUpload}
-	svc := NewService(repo, st)
+	svc := NewService(repo, st, time.Hour)
 
 	img, err := uploadFile(t, svc, p.ID(), jpegData, "photo.jpg", "image/jpeg")
 
