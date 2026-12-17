@@ -62,9 +62,9 @@ func run(logger *slog.Logger) error {
 	switch cfg.AuthMode {
 	case AuthModeDev:
 		authenticator = httpapi.DevAuthenticator{}
-	case AuthModeProd:
-		// Продакшен-авторизация будет добавлена позже.
-		return fmt.Errorf("authenticator does not exist")
+	case AuthModeTelegram:
+		const defaultMaxAuthAge = 24 * time.Hour
+		authenticator = httpapi.NewTelegramAuthenticator(cfg.BotToken, time.Now, defaultMaxAuthAge)
 	default:
 		return fmt.Errorf("invalid auth mode: %s", cfg.AuthMode)
 	}
