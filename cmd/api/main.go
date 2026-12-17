@@ -95,7 +95,7 @@ func run(logger *slog.Logger) error {
 	shopService := shop.NewService(shopRepo, imageStorage)
 
 	// 3. HTTP-хендлер и передаём ему сервис.
-	handler := httpapi.NewHandler(shopService)
+	handler := httpapi.NewHandler(shopService, getenv("MEDIA_BASE_URL", ""))
 
 	// 4. Создаём HTTP-сервер.
 	srv := &http.Server{
