@@ -29,7 +29,7 @@ func (h *Handler) createProduct(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, toProductDTO(shop.ProductListItem{Product: p, HasActiveBooking: false}))
+	c.JSON(http.StatusCreated, toProductDTO(shop.ProductListItem{Product: p, HasActiveBooking: false}, h.mediaBaseURL))
 
 }
 
@@ -46,7 +46,7 @@ func (h *Handler) listProducts(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, toProductListDTO(items))
+	c.JSON(http.StatusOK, toProductListDTO(items, h.mediaBaseURL))
 }
 
 func (h *Handler) getProduct(c *gin.Context) {
@@ -64,5 +64,5 @@ func (h *Handler) getProduct(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, toProductDTO(item))
+	c.JSON(http.StatusOK, toProductDTO(item, h.mediaBaseURL))
 }

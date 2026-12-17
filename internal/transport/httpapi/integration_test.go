@@ -49,12 +49,12 @@ func newTestEnv(t *testing.T) *testEnv {
 		return nil
 	}
 
-	svc := shop.NewService(postgres.NewShop(pg), 24*time.Hour)
+	svc := shop.NewService(postgres.NewShop(pg), nil, 24*time.Hour)
 	router := NewRouter(
 		DevAuthenticator{},
 		postgres.NewUsers(pg),
 		user.GenUUID,
-		NewHandler(svc),
+		NewHandler(svc, ""),
 		"", // CORS в интеграционных тестах не проверяем
 	)
 
@@ -307,7 +307,7 @@ func TestBooking_HTTPRace(t *testing.T) {
 			if err == nil {
 				req.Header = headers
 				ready <- struct{}{} // сигнал: готов к старту
-				<-start              // барьер: ждем одновременного старта
+				<-start             // барьер: ждем одновременного старта
 
 				resp, doErr := env.server.Client().Do(req)
 				if doErr != nil {
@@ -493,8 +493,8 @@ func TestBooking_AdminList_UsernameNullable(t *testing.T) {
 	decode(t, resp, &list)
 
 	byID := make(map[string]struct {
-		Status  string
-		User    struct {
+		Status string
+		User   struct {
 			ID         string  `json:"id"`
 			Username   *string `json:"username"`
 			TelegramID int64   `json:"telegramId"`
@@ -507,8 +507,8 @@ func TestBooking_AdminList_UsernameNullable(t *testing.T) {
 	}, len(list.Items))
 	for _, item := range list.Items {
 		byID[item.ID] = struct {
-			Status  string
-			User    struct {
+			Status string
+			User   struct {
 				ID         string  `json:"id"`
 				Username   *string `json:"username"`
 				TelegramID int64   `json:"telegramId"`

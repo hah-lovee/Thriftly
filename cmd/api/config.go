@@ -39,6 +39,11 @@ type Config struct {
 	ShutdownTimeout   time.Duration `yaml:"shutdown_timeout"`
 	BookingTTL        time.Duration `yaml:"booking_ttl"`
 	CORSOrigin        string        `yaml:"cors_origin"`
+	MinioURL          string        `yaml:"minio_url"`
+	MinioUser         string        `yaml:"minio_user"`
+	MinioPassword     string        `yaml:"minio_password"`
+	BucketName        string        `yaml:"bucket_name"`
+	MediaBaseURL      string        `yaml:"media_base_url"`
 }
 
 func Load() (Config, error) {
@@ -76,6 +81,23 @@ func load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("BOOKING_TTL must be positive")
 	}
 
+	minioURL := getenv("MINIO_URL")
+	if minioURL == "" {
+		return Config{}, fmt.Errorf("MINIO_URL is not set")
+	}
+	minioUser := getenv("MINIO_USER")
+	if minioUser == "" {
+		return Config{}, fmt.Errorf("MINIO_USER is not set")
+	}
+	minioPassword := getenv("MINIO_PASSWORD")
+	if minioPassword == "" {
+		return Config{}, fmt.Errorf("MINIO_PASSWORD is not set")
+	}
+	bucketName := getenv("BUCKET_NAME")
+	if bucketName == "" {
+		return Config{}, fmt.Errorf("BUCKET_NAME is not set")
+	}
+
 	return Config{
 		HTTPAddr:          getEnvOrDefault(getenv, "HTTP_ADDR", defaultHTTPAddr),
 		DatabaseURL:       databaseURL,
@@ -89,6 +111,11 @@ func load(getenv func(string) string) (Config, error) {
 		ShutdownTimeout:   defaultShutdownTimeout,
 		BookingTTL:        bookingTTL,
 		CORSOrigin:        getenv("CORS_ORIGIN"), // пусто — CORS выключен (контракт, раздел 7)
+		MinioURL:          minioURL,
+		MinioUser:         minioUser,
+		MinioPassword:     minioPassword,
+		BucketName:        bucketName,
+		MediaBaseURL:      getenv("MEDIA_BASE_URL"), // может быть пустым
 	}, nil
 }
 

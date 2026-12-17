@@ -6,6 +6,7 @@ import (
 	"github.com/hah-lovee/Thriftly/internal/product"
 	"github.com/hah-lovee/Thriftly/internal/shipment"
 	"github.com/hah-lovee/Thriftly/internal/shop"
+	"github.com/hah-lovee/Thriftly/internal/storage"
 )
 
 type ShipmentDTO struct {
@@ -31,7 +32,12 @@ type ProductDTO struct {
 	ShipmentID   string   `json:"shipmentId"`
 }
 
-func toProductDTO(item shop.ProductListItem) ProductDTO {
+func toProductDTO(item shop.ProductListItem, mediaBaseURL string) ProductDTO {
+	photos := item.Product.Photos()
+	for i, key := range photos {
+		photos[i] = mediaBaseURL + "/" + key
+	}
+
 	return ProductDTO{
 		ID:           string(item.Product.ID()),
 		Name:         item.Product.Name(),
@@ -39,7 +45,7 @@ func toProductDTO(item shop.ProductListItem) ProductDTO {
 		Production:   item.Product.Production(),
 		Description:  item.Product.Description(),
 		Status:       string(item.Product.Status(item.HasActiveBooking)),
-		Photos:       item.Product.Photos(),
+		Photos:       photos,
 		ShipmentID:   string(item.Product.ShipmentID()),
 	}
 }
@@ -49,15 +55,24 @@ type ProductListDTO struct {
 	HasMore bool         `json:"hasMore"`
 }
 
-func toProductListDTO(list shop.ProductListResult) ProductListDTO {
+func toProductListDTO(list shop.ProductListResult, mediaBaseURL string) ProductListDTO {
 	items := make([]ProductDTO, len(list.Items))
 	for i, p := range list.Items {
-		items[i] = toProductDTO(p)
+		items[i] = toProductDTO(p, mediaBaseURL)
 	}
 	return ProductListDTO{
 		Items:   items,
 		HasMore: list.HasMore,
 	}
+}
+
+type ImageDTO struct {
+	URL string `json:"url"`
+}
+
+func toImageDTO(img *storage.Image) ImageDTO {
+	return ImageDTO{img.Name}
+
 }
 
 // BookingDTO — базовый DTO брони (контракт 3.2): клиент,

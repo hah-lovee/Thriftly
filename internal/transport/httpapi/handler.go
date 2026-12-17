@@ -3,11 +3,13 @@ package httpapi
 import "github.com/hah-lovee/Thriftly/internal/shop"
 
 type Handler struct {
-	service *shop.Service
+	service      *shop.Service
+	mediaBaseURL string
 }
 
-func NewHandler(service *shop.Service) *Handler {
+func NewHandler(service *shop.Service, mediaBaseURL string) *Handler {
 	return &Handler{
-		service: service,
+		service:      service,
+		mediaBaseURL: mediaBaseURL,
 	}
 }

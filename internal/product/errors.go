@@ -15,4 +15,6 @@ var (
 	ErrBookingDeadlinePassed          = errors.New("booking deadline passed")
 	ErrBookingInvalid                 = errors.New("booking data is invalid")
 	ErrBookingNotFound                = errors.New("booking not found")
+
+	ErrTooMuchPhotos = errors.New("too much photos")
 )

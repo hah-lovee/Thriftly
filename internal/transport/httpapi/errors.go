@@ -17,6 +17,7 @@ var (
 	ErrUnauthorized       = errors.New("unauthorized")
 	ErrInvalidRequest     = errors.New("invalid request")
 	ErrInvalidQueryParams = errors.New("invalid query params")
+	ErrFileSizeTooBig     = errors.New("file size too big")
 )
 
 func writeError(c *gin.Context, err error) {
@@ -47,6 +48,8 @@ func writeError(c *gin.Context, err error) {
 		status, code, msg = http.StatusBadRequest, "booking_data_invalid", "Неправильные данные брони"
 	case errors.Is(err, product.ErrBookingNotFound):
 		status, code, msg = http.StatusNotFound, "booking_not_found", "Бронь не найдена"
+	case errors.Is(err, product.ErrTooMuchPhotos):
+		status, code, msg = http.StatusBadRequest, "too_much_photos", "Слишком много фотографий"
 
 	// shipment errors
 	case errors.Is(err, shipment.ErrShipmentNotFound):
@@ -59,12 +62,14 @@ func writeError(c *gin.Context, err error) {
 		status, code, msg = http.StatusForbidden, "forbidden", "Недостаточно прав"
 	case errors.Is(err, ErrUnauthorized):
 		status, code, msg = http.StatusUnauthorized, "unauthorized", "Неавторизованный запрос"
-	case errors.Is(err, ErrInvalidRequest):
+	case errors.Is(err, ErrInvalidRequest), errors.Is(err, shop.ErrInvalidImage):
 		status, code, msg = http.StatusBadRequest, "invalid_request", "Некорректный запрос"
 	case errors.Is(err, ErrInvalidQueryParams):
 		status, code, msg = http.StatusBadRequest, "invalid_request", "Некорректные параметры запроса"
 	case errors.Is(err, postgres.ErrUserNotFound):
 		status, code, msg = http.StatusNotFound, "user_not_found", "Пользователь не найден"
+	case errors.Is(err, ErrFileSizeTooBig):
+		status, code, msg = http.StatusRequestEntityTooLarge, "file_size_too_big", "Слишком большой размер файла"
 
 	// shop
 	case errors.Is(err, shop.ErrBookingNotOwner):

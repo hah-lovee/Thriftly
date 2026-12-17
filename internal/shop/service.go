@@ -2,11 +2,16 @@ package shop
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"mime/multipart"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/hah-lovee/Thriftly/internal/product"
 	"github.com/hah-lovee/Thriftly/internal/shipment"
+	"github.com/hah-lovee/Thriftly/internal/storage"
 	"github.com/hah-lovee/Thriftly/internal/user"
 )
 
@@ -19,11 +24,12 @@ type CreateProductInput struct {
 
 type Service struct {
 	repo       Repository
+	storage    Storage
 	bookingTTL time.Duration
 }
 
-func NewService(repo Repository, bookingTTL time.Duration) *Service {
-	return &Service{repo: repo, bookingTTL: bookingTTL}
+func NewService(repo Repository, storage Storage, bookingTTL time.Duration) *Service {
+	return &Service{repo: repo, storage: storage, bookingTTL: bookingTTL}
 }
 
 /*
@@ -160,4 +166,39 @@ func (s *Service) ListAll(ctx context.Context, filter BookingFilter) (BookingLis
 	filter.UserID = nil               // без фильтра по пользователю
 	filter.DeadlineDescending = false // срочные первыми (asc deadline)
 	return s.repo.ListBookings(ctx, filter, now)
+}
+
+func (s *Service) UploadImage(ctx context.Context, id product.ProductID, file multipart.File, header *multipart.FileHeader) (*storage.Image, error) {
+	p, err := s.GetProduct(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(p.Product.Photos()) >= maxProductPhotos {
+		return nil, product.ErrTooMuchPhotos
+	}
+
+	contentType, ext, err := detectImageType(file)
+	if err != nil {
+		return nil, fmt.Errorf("service: detect image type: %w", err)
+	}
+
+	img := storage.Image{
+		Name:        uuid.New().String() + ext,
+		File:        file,
+		Size:        header.Size,
+		ContentType: contentType,
+	}
+
+	if err = s.repo.AddImageToProduct(ctx, id, img.Name); err != nil {
+		if errors.Is(err, product.ErrProductNotFound) {
+			return nil, product.ErrProductNotFound
+		}
+		return nil, fmt.Errorf("service: add image to product: %w", err)
+	}
+
+	if err := s.storage.UploadImage(ctx, &img); err != nil {
+		return nil, fmt.Errorf("service: upload image: %w", err)
+	}
+
+	return &img, nil
 }

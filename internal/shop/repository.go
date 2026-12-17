@@ -28,6 +28,7 @@ type Repository interface {
 
 	// ExpireBookings(ctx context.Context, now time.Time) ([]*product.Booking, error)
 	// UpdateProduct(ctx context.Context, id product.ProductID, fn func(*product.Product) error) (*product.Product, error)
+	AddImageToProduct(ctx context.Context, id product.ProductID, name string) error
 }
 
 type ProductFilter struct {

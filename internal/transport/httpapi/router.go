@@ -9,7 +9,7 @@ import (
 
 func NewRouter(auth Authenticator, users UserStore, genID func() user.ID, handler *Handler, corsOrigin string) *gin.Engine {
 	r := gin.New()
-	r.Use(gin.Recovery()) //  превращает панику в хендлере в 500 вместо падения процесса
+	r.Use(gin.Logger(), gin.Recovery()) //  превращает панику в хендлере в 500 вместо падения процесса
 
 	r.GET("/healthz", handler.healthz)
 
@@ -28,6 +28,7 @@ func NewRouter(auth Authenticator, users UserStore, genID func() user.ID, handle
 	admin := api.Group("", RequireAdmin())
 	admin.POST("/shipments/:id/products", handler.createProduct)
 	admin.POST("/shipments", handler.createShipment)
+	admin.POST("/products/:id/photos", handler.UploadImage)
 
 	// Админские маршруты бронирования.
 	admin.GET("/bookings", handler.listAllBookings)

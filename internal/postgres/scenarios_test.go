@@ -32,7 +32,7 @@ func TestBookingLifecycleScenarios(t *testing.T) {
 	defer pg.Close()
 
 	repo := &Shop{pg: pg}
-	svc := shop.NewService(repo, 24*time.Hour)
+	svc := shop.NewService(repo, nil, 24*time.Hour)
 
 	now := time.Now().UTC().Truncate(time.Second)
 
