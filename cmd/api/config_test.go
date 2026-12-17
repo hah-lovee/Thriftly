@@ -87,7 +87,7 @@ func TestLoad_Valid(t *testing.T) {
 			},
 		},
 		{
-			// prod — валидное значение константы AuthModeProd:
+			// telegram — валидное значение константы AuthModeTelegram:
 			// load() его пропускает, отказ живёт в run() (switch по AuthMode).
 			name: "prod mode passes config validation",
 			env: map[string]string{
@@ -97,7 +97,7 @@ func TestLoad_Valid(t *testing.T) {
 			want: Config{
 				HTTPAddr:          ":8080",
 				DatabaseURL:       testDatabaseURL,
-				AuthMode:          AuthModeProd,
+				AuthMode:          AuthModeTelegram,
 				PingTimeout:       5 * time.Second,
 				ReadHeaderTimeout: 5 * time.Second,
 				ReadTimeout:       10 * time.Second,

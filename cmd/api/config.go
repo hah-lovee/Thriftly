@@ -11,8 +11,8 @@ import (
 type AuthMode string
 
 const (
-	AuthModeDev  AuthMode = "dev"
-	AuthModeProd AuthMode = "prod"
+	AuthModeDev      AuthMode = "dev"
+	AuthModeTelegram AuthMode = "telegram"
 )
 
 const (
@@ -30,6 +30,7 @@ type Config struct {
 	HTTPAddr          string        `yaml:"http_addr"`
 	DatabaseURL       string        `yaml:"database_url"`
 	AuthMode          AuthMode      `yaml:"auth_mode"`
+	BotToken          string        `yaml:"bot_token"`
 	PingTimeout       time.Duration `yaml:"ping_timeout"`
 	ReadHeaderTimeout time.Duration `yaml:"read_header_timeout"`
 	ReadTimeout       time.Duration `yaml:"read_timeout"`
@@ -52,8 +53,12 @@ func load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("DATABASE_URL is not set")
 	}
 	authmode := getenv("AUTH_MODE")
-	if authmode != string(AuthModeDev) && authmode != string(AuthModeProd) {
-		return Config{}, fmt.Errorf("invalid AUTH_MODE: %s", authmode)
+	if authmode != string(AuthModeDev) && authmode != string(AuthModeTelegram) {
+		return Config{}, fmt.Errorf("invalid AUTH_MODE: %s (allowed: dev, telegram)", authmode)
+	}
+	botToken := getenv("BOT_TOKEN")
+	if authmode == string(AuthModeTelegram) && botToken == "" {
+		return Config{}, fmt.Errorf("BOT_TOKEN is required when AUTH_MODE=telegram")
 	}
 	bookingTTLStr := getenv("BOOKING_TTL")
 	var bookingTTL time.Duration
@@ -75,6 +80,7 @@ func load(getenv func(string) string) (Config, error) {
 		HTTPAddr:          getEnvOrDefault(getenv, "HTTP_ADDR", defaultHTTPAddr),
 		DatabaseURL:       databaseURL,
 		AuthMode:          AuthMode(authmode),
+		BotToken:          botToken,
 		PingTimeout:       defaultPingTimeout,
 		ReadHeaderTimeout: defaultReadHeaderTimeout,
 		ReadTimeout:       defaultReadTimeout,
